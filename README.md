@@ -174,23 +174,40 @@ object-detector/
 
 ## 7. Building & Installing
 
-### Automated Release (Recommended)
-Every release build is compiled and published automatically via GitHub Actions:
-- Check out the **[Releases Tab](https://github.com/tahadeab-ai/object-detector/releases)** to download the latest signed `YOLO-NCNN-Detector-arm64-v8a.apk`.
+### Released APK
+
+Download the arm64-v8a APK and its SHA-256 checksum from the [Releases tab](https://github.com/tahadeab-ai/yolo11-vision-studio/releases).
 
 ### Local Build from Source
-```powershell
-# 1. Change to the mobile app directory
+
+The Android release workflow uses Java 17 and Flutter 3.38.3. Install Android SDK Platform 36 and NDK 28.2.13676358, as specified by the [app's Gradle configuration](mobile_app/android/app/build.gradle.kts).
+
+The checkout includes the five YOLO11n model weights. To build with the YOLO11s and YOLO11m weights as well, extract the model assets from the same pinned upstream APK used by the [release workflow](.github/workflows/android_release.yml). The following Bash commands run from the repository root and overwrite matching model files in the checkout.
+
+```bash
+(
+  set -e
+  archive_dir=$(mktemp -d)
+  trap 'rm -f "$archive_dir/nihui.apk" && rmdir "$archive_dir"' EXIT
+  curl -fSL -o "$archive_dir/nihui.apk" \
+    https://github.com/nihui/ncnn-android-yolo11/releases/download/20261020.5f73d53/ncnn-android-yolo11-20261020.5f73d53.apk
+  unzip -o -j "$archive_dir/nihui.apk" 'assets/*.bin' 'assets/*.param' \
+    -d mobile_app/android/app/src/main/assets/
+)
+```
+
+Build the APK from the repository root. The local build uses the debug signing key unless `mobile_app/android/key.properties` supplies the release signing configuration, including `keyAlias`.
+
+```bash
 cd mobile_app
-
-# 2. Fetch Flutter dependencies
 flutter pub get
-
-# 3. Build release APK targeting 64-bit ARM
 flutter build apk --release --target-platform android-arm64
+```
 
-# 4. Install onto connected Android device
-adb -s <device_serial> install -r build/app/outputs/flutter-apk/app-release.apk
+To install the resulting APK, run the following from `mobile_app` with an arm64-v8a Android device connected. Replace `<device_serial>` with the serial reported by `adb devices`.
+
+```bash
+adb -s "<device_serial>" install -r build/app/outputs/flutter-apk/app-release.apk
 ```
 
 ---
