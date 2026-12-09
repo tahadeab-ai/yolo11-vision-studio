@@ -1,0 +1,102 @@
+name: PR release guard and docs
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  static-check:
+    if: >-
+      github.event.pull_request.number == 1 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'docs/local-build-model-assets'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the PR head
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /README.md
+            /.github/workflows/android_release.yml
+            /mobile_app/android/app/build.gradle.kts
+
+      - name: Verify distribution guards and build-doc links
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          import re
+          import subprocess
+
+          head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          assert head == os.environ["PR_HEAD_SHA"], f"Unexpected checkout: {head}"
+          print(f"Checking PR head {head}")
+
+          workflow = Path(".github/workflows/android_release.yml").read_text()
+          triggers = workflow.split("\non:\n", 1)[1].split("\n\n", 1)[0]
+          assert triggers.splitlines() == [
+              "  push:",
+              "    branches:",
+              "      - main",
+              "    tags:",
+              "      - 'v*'",
+              "  workflow_dispatch:",
+          ], "Review the event cases when changing Android workflow triggers"
+
+          guard = (
+              "startsWith(github.ref, 'refs/tags/v') || "
+              "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')"
+          )
+          for action in ("actions/upload-artifact", "softprops/action-gh-release"):
+              conditions = re.findall(
+                  rf"^        if: (.+)\n        uses: {re.escape(action)}@",
+                  workflow,
+                  re.MULTILINE,
+              )
+              assert conditions == [guard] and workflow.count(action + "@") == 1, action
+
+          cases = [
+              ("push", "refs/heads/main", "build"),
+              ("push", "refs/heads/docs/local-build-model-assets", "skip"),
+              ("pull_request", "refs/pull/1/merge", "skip"),
+              ("pull_request_target", "refs/heads/main", "skip"),
+              ("push", "refs/tags/v2.0.1", "distribute"),
+              ("push", "refs/tags/test", "skip"),
+              ("workflow_dispatch", "refs/heads/main", "distribute"),
+              ("workflow_dispatch", "refs/heads/docs/local-build-model-assets", "build"),
+              ("workflow_dispatch", "refs/tags/v2.0.1", "distribute"),
+              ("workflow_dispatch", "refs/tags/test", "build"),
+          ]
+          for event, ref, expected in cases:
+              runs = event == "workflow_dispatch" or (
+                  event == "push" and (ref == "refs/heads/main" or ref.startswith("refs/tags/v"))
+              )
+              # Match the case-insensitive string comparisons in GitHub expressions.
+              distribute = ref.lower().startswith("refs/tags/v") or (
+                  event == "workflow_dispatch" and ref.lower() == "refs/heads/main"
+              )
+              outcome = ("distribute" if distribute else "build") if runs else "skip"
+              assert outcome == expected, (event, ref, outcome, expected)
+          print(f"Passed {len(cases)} event/ref cases")
+
+          readme = Path("README.md").read_text()
+          build_docs = readme.split("## 7. Building & Installing\n", 1)[1].split("\n---", 1)[0]
+          relative_links = [
+              link for link in re.findall(r"\]\(([^)]+)\)", build_docs)
+              if "://" not in link and not link.startswith("#")
+          ]
+          assert relative_links, "No relative links found in build documentation"
+          for link in relative_links:
+              assert Path(link.split("#", 1)[0]).is_file(), f"Missing build-doc link: {link}"
+          print(f"Resolved {len(relative_links)} relative build-doc links")
+          PY
