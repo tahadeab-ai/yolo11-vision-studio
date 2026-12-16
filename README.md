@@ -4,36 +4,36 @@
 [![Platform: Android](https://img.shields.io/badge/Platform-Android%20arm64--v8a-brightgreen.svg)](https://developer.android.com)
 [![Engine: Tencent NCNN](https://img.shields.io/badge/Engine-Tencent%20NCNN%20Vulkan-orange.svg)](https://github.com/Tencent/ncnn)
 [![Reference: nihui/ncnn-android-yolo11](https://img.shields.io/badge/Reference-nihui%2Fncnn--android--yolo11-blueviolet.svg)](https://github.com/nihui/ncnn-android-yolo11)
-[![UI: Flutter 60 FPS](https://img.shields.io/badge/UI-Flutter%2060%20FPS%20Studio-02569B.svg)](mobile_app/)
-[![Release: v2.0.0](https://img.shields.io/badge/Release-v2.0.0%20APK-success.svg)](https://github.com/tahadeab-ai/object-detector/releases/tag/v2.0.0)
+[![UI: Flutter](https://img.shields.io/badge/UI-Flutter-02569B.svg)](mobile_app/)
+[![GitHub Release](https://img.shields.io/github/v/release/tahadeab-ai/yolo11-vision-studio?logo=github)](https://github.com/tahadeab-ai/yolo11-vision-studio/releases/latest)
 
-**YOLO11 NCNN Edge AI Studio** (`tahadeab-ai/object-detector`) is a production-grade, real-time edge computer vision studio for Android devices. Engineered and benchmarked on Qualcomm Snapdragon hardware (Samsung Galaxy Note 10 `SM-N970U`, Snapdragon 855 / Adreno 640), the studio pairs a zero-copy native Android `SurfaceView` camera and inference pipeline powered by **[nihui/ncnn-android-yolo11](https://github.com/nihui/ncnn-android-yolo11)** and **[Tencent/ncnn](https://github.com/Tencent/ncnn)** with a high-performance, non-overlapping **Flutter V2 Studio Cockpit**.
+**YOLO11 NCNN Edge AI Studio** is an Android computer vision app with a Flutter interface and a native camera and inference pipeline based on [nihui/ncnn-android-yolo11](https://github.com/nihui/ncnn-android-yolo11) and [NCNN](https://github.com/Tencent/ncnn).
 
-📥 **[Download Latest Release APK (v2.0.0)](https://github.com/tahadeab-ai/object-detector/releases/download/v2.0.0/YOLO-NCNN-Detector-arm64-v8a.apk)**
+📥 **[Download the v2.0.0 ARM64 APK](https://github.com/tahadeab-ai/yolo11-vision-studio/releases/download/v2.0.0/YOLO-NCNN-Detector-arm64-v8a.apk)**
 
 ---
 
-## 1. Verified Hardware Telemetry (Samsung Galaxy Note 10)
+## 1. Archived App Screenshots
 
-The application has been verified end-to-end on physical hardware (`SM-N970U`, Snapdragon 855, Android 12) across both **Live Camera** and **Media Studio Lab** modes:
+These archived captures illustrate Live Camera and Media Studio Lab. The overlay readings are single observations, not a reproducible benchmark or verification of the current APK.
 
-| 1. Live Camera (`3:4` Viewport, 31.67 FPS) | 2. Media Studio Detection (23.21 FPS) |
+| 1. Live Camera (3:4 viewport) | 2. Media Studio Detection |
 | :---: | :---: |
-| ![Verified Live Camera Viewport](docs/images/proof_live_v2_cockpit.png) | ![Verified Media Studio Detection](docs/images/proof_media_studio_v2.png) |
-| *YOLO11n-320 COCO detection on physical camera feed, zero status bar overlap, crisp 1:1 aspect ratio.* | *Media Studio Lab analyzing street photo with bounding boxes & class confidence scores.* |
+| ![Live Camera Viewport](docs/images/proof_live_v2_cockpit.png) | ![Media Studio Detection](docs/images/proof_media_studio_v2.png) |
+| *YOLO11n-320 COCO detection on physical camera feed, shown in a 3:4 viewport.* | *Media Studio Lab analyzing street photo with bounding boxes & class confidence scores.* |
 
-| 3. Instance Segmentation (7.99 FPS) | 4. 17-Keypoint Pose Estimation (6.41 FPS) |
+| 3. Instance Segmentation | 4. 17-Keypoint Pose Estimation |
 | :---: | :---: |
-| ![Verified Instance Segmentation](docs/images/proof_media_studio_seg.png) | ![Verified Pose Estimation](docs/images/proof_media_studio_pose.png) |
+| ![Instance Segmentation](docs/images/proof_media_studio_seg.png) | ![Pose Estimation](docs/images/proof_media_studio_pose.png) |
 | *Real-time pixel-level polygon masks overlaid on cars, bicycles, and pedestrians.* | *Anatomical human skeletal estimation with color-coded keypoints and bone linkage.* |
 
 ---
 
 ## 2. V2 Studio Architecture: 3-Zone Non-Overlapping Layout
 
-In V1, stretching the 3:4 camera texture across a 19:9 display caused telemetry to collide with the Android status bar and hid bottom detections behind the navigation dock. 
+In V1, stretching the 3:4 camera texture across a 19:9 display caused telemetry to collide with the Android status bar and hid bottom detections behind the navigation dock.
 
-**V2 Studio** solves this completely using a strict **3-Zone non-overlapping architecture** inside `SafeArea`:
+**V2 Studio** addresses this with a **3-Zone non-overlapping architecture** inside `SafeArea`:
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -44,10 +44,10 @@ In V1, stretching the 3:4 camera texture across a 19:9 display caused telemetry 
 │ ZONE 2: CENTER 3:4 VIEWPORT CARD (Letterboxed, Native Aspect Ratio)    │
 │                                                                        │
 │  ┌──────────────────────────────────────────────────────────────────┐  │
-│  │ [Sample Tag]                                         [FPS=31.67] │  │
+│  │ [Sample Tag]                                         [FPS]       │  │
 │  │                                                                  │  │
 │  │             Native AndroidView ('nihui_camera_surface')          │  │
-│  │             - Zero-copy ANativeWindow direct rendering           │  │
+│  │             - Native ANativeWindow rendering                     │  │
 │  │             - Hardware camera OR Media Studio native feed        │  │
 │  │             - 1:1 crisp geometric proportions                    │  │
 │  │             - Rounded container border (Radius: 18px)            │  │
@@ -86,7 +86,7 @@ s_on_image(g_camera_ptr, nv21_bytes, width, height);
 ```
 
 ### Crash Protection & Lifecycle Synchronization
-- **Elimination of SIGABRT**: Removed unsafe `yolo11ncnn.setOutputWindow(null)` calls on `surfaceDestroyed`, eliminating fatal JNI `GetObjectField` crashes during system gallery picker transitions.
+- **JNI window lifecycle guard**: Avoids passing a null output window during surface teardown.
 - **Mutex Synchronization**: All native JNI invocations (`loadModel`, `openCamera`, `closeCamera`, `setOutputWindow`, `feedBitmap`) are guarded by `nativeLock`.
 - **Surface Readiness Guard**: Operations verify `@Volatile isSurfaceReady` and `surface.isValid` before frame dispatch.
 
@@ -106,38 +106,29 @@ Runtime 1-tap switching across all 5 YOLO11 model families:
 
 ---
 
-## 5. Snapdragon 855 Hardware Benchmarks
+## 5. Performance Notes
 
-Measurements on Samsung Galaxy Note 10 (`SM-N970U`, Android 12, Qualcomm Snapdragon 855 / Adreno 640):
-
-| Model Variant | Resolution | Task | Backend | Measured Frame Rate |
-| :--- | :---: | :--- | :---: | :---: |
-| **YOLO11n-320** | 320x320 | Object Detection | CPU (4-Thread NEON) | **31.7 – 42.0+ FPS** |
-| **YOLO11n-320** | 320x320 | Object Detection | Vulkan GPU | **38.0 – 48.0+ FPS** |
-| **YOLO11s-320** | 320x320 | Object Detection | CPU (4-Thread NEON) | **21.5 – 26.0+ FPS** |
-| **YOLO11s-320** | 320x320 | Instance Segmentation | CPU (4-Thread NEON) | **8.0 – 11.5+ FPS** |
-| **YOLO11s-320** | 320x320 | Pose Estimation | CPU (4-Thread NEON) | **6.4 – 9.2+ FPS** |
-| **YOLO11n-cls** | 224x224 | Classification | CPU (4-Thread NEON) | **55.0 – 60.0 FPS** |
+The FPS overlay in the archived captures reflects those sessions only. This repository does not document enough build, input, backend, timing-window, or repeat-run information to compare CPU and Vulkan or claim sustained frame rates. For a comparison, record those settings and measure camera input, inference, and display rates separately on the same device.
 
 ---
 
 ## 6. Repository Structure
 
 ```text
-object-detector/
+yolo11-vision-studio/
 ├── .github/workflows/
 │   └── android_release.yml                    # Automated cloud CI/CD APK release workflow
-├── README.md                                  # Production documentation & architecture
+├── README.md                                  # Project documentation & architecture
 ├── LICENSE                                    # GNU Affero General Public License v3.0 (AGPL-3.0)
 ├── NOTICE                                     # Copyright and attribution notice
 ├── THIRD_PARTY_LICENSES.md                    # Ultralytics, NCNN, and asset licenses
 ├── docs/
-│   └── images/                                # Verified physical hardware telemetry screenshots
-│       ├── proof_live_v2_cockpit.png          # Real hardware Live Camera 3:4 capture
-│       ├── proof_media_studio_v2.png          # Real hardware Media Studio Detection capture
-│       ├── proof_media_studio_seg.png         # Real hardware Media Studio Segmentation capture
-│       ├── proof_media_studio_pose.png        # Real hardware Media Studio Pose capture
-│       └── proof_live_camera_resumed.png      # Real hardware Live Camera resumed capture
+│   └── images/                                # Archived app screenshots
+│       ├── proof_live_v2_cockpit.png          # Archived Live Camera 3:4 capture
+│       ├── proof_media_studio_v2.png          # Archived Media Studio Detection capture
+│       ├── proof_media_studio_seg.png         # Archived Media Studio Segmentation capture
+│       ├── proof_media_studio_pose.png        # Archived Media Studio Pose capture
+│       └── proof_live_camera_resumed.png      # Archived Live Camera resumed capture
 └── mobile_app/
     ├── pubspec.yaml                           # Flutter app configuration
     ├── android/
