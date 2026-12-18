@@ -218,3 +218,10 @@ adb -s "<device_serial>" install -r build/app/outputs/flutter-apk/app-release.ap
 This project is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**. See [LICENSE](LICENSE) for details.
 
 > **Commercial Use & Copyleft Notice:** Under AGPL-3.0, any modified version or derivative work—including commercial or network-hosted deployments—must be distributed under the same AGPL-3.0 license with full corresponding source code made available. For third-party model and library licenses, see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+
+## Pretrained NCNN Weights (OTA & Mirror)
+
+- **Hugging Face Model Suite:** [tahadhiab/yolo11-ncnn-mobile-suite](https://huggingface.co/tahadhiab/yolo11-ncnn-mobile-suite)
+- **GitHub Release Bundle:** [weights-v1.0.0 (yolo11n-ncnn-mobile-suite.zip)](https://github.com/tahadeab-ai/yolo11-vision-studio/releases/tag/weights-v1.0.0)
+- **OTA ModelOps Registry:** [tahadeab-ai/edge-modelops-registry](https://github.com/tahadeab-ai/edge-modelops-registry)
