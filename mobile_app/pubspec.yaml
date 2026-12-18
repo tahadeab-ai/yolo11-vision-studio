@@ -13,7 +13,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   intl: ^0.20.2
-  cupertino_icons: ^1.0.8
+  cupertino_icons: ^2.0.0
   camera: ^0.11.0+2
   ffi: ^2.1.2
   path_provider: ^2.1.2
