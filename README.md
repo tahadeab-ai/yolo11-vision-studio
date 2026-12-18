@@ -216,3 +216,5 @@ adb -s "<device_serial>" install -r build/app/outputs/flutter-apk/app-release.ap
 ## 9. License
 
 This project is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**. See [LICENSE](LICENSE) for details.
+
+> **Commercial Use & Copyleft Notice:** Under AGPL-3.0, any modified version or derivative work—including commercial or network-hosted deployments—must be distributed under the same AGPL-3.0 license with full corresponding source code made available. For third-party model and library licenses, see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
