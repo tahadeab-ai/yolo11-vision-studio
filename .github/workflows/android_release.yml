@@ -16,7 +16,25 @@ jobs:
     name: Build & Publish YOLO11 NCNN arm64-v8a APK
     runs-on: ubuntu-latest
 
+    env:
+      PUBLISH_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}
+
     steps:
+      - name: Require release credentials before checkout
+        if: env.PUBLISH_RELEASE == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name//[[:space:]]/}" ]]; then
+              echo "::error::Missing release secret $name"
+              exit 1
+            fi
+          done
+
       - name: Checkout Repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
@@ -45,13 +63,33 @@ jobs:
 
       - name: Build Release APK (arm64-v8a)
         working-directory: mobile_app
+        env:
+          GRADLE_OPTS: -Dorg.gradle.daemon=false
+          ANDROID_KEYSTORE_BASE64: ${{ env.PUBLISH_RELEASE == 'true' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ env.PUBLISH_RELEASE == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ env.PUBLISH_RELEASE == 'true' && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ env.PUBLISH_RELEASE == 'true' && secrets.ANDROID_KEY_PASSWORD || '' }}
         run: |
           flutter build apk --release --target-platform android-arm64
           apk=build/app/outputs/flutter-apk/app-release.apk
           test "$(stat -c%s "$apk")" -lt 25000000
           if unzip -Z1 "$apk" | grep -Ei "\.ncnn\.(bin|param)$|freedreno"; then exit 1; fi
 
+      - name: Verify release signature before distribution
+        if: env.PUBLISH_RELEASE == 'true'
+        working-directory: mobile_app
+        run: |
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          cert=$("$apksigner" verify --print-certs "$apk")
+          if ! grep -q 'certificate DN:' <<< "$cert" || grep -qi 'CN=Android Debug' <<< "$cert"; then
+            echo "::error::Missing release certificate or Android debug signer detected"
+            exit 1
+          fi
+          grep 'certificate SHA-256 digest:' <<< "$cert"
+
       - name: Prepare Release Artifacts
+        if: env.PUBLISH_RELEASE == 'true'
         run: |
           cp mobile_app/build/app/outputs/flutter-apk/app-release.apk YOLO-NCNN-Detector-arm64-v8a.apk
           sha256sum YOLO-NCNN-Detector-arm64-v8a.apk > YOLO-NCNN-Detector-arm64-v8a.apk.sha256

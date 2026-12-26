@@ -1,5 +1,6 @@
 import java.util.Properties
-import java.io.FileInputStream
+import java.nio.file.Files
+import java.util.Base64
 
 plugins {
     id("com.android.application")
@@ -8,10 +9,30 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-val keystorePropertiesFile = rootProject.file("key.properties")
-val keystoreProperties = Properties()
-if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+val signingNames = listOf(
+    "ANDROID_KEYSTORE_BASE64", "ANDROID_KEYSTORE_PASSWORD",
+    "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD"
+)
+val credentials = signingNames.associateWith { System.getenv(it)?.takeIf(String::isNotBlank) }
+val publishing = System.getenv("GITHUB_REF").orEmpty().startsWith("refs/tags/v", ignoreCase = true) ||
+    System.getenv("PUBLISH_RELEASE") == "true" ||
+    (System.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch" && System.getenv("GITHUB_REF") == "refs/heads/main")
+val testBuild = !publishing && (System.getenv("GITHUB_EVENT_NAME") == "pull_request" ||
+    (System.getenv("CI") != "true" && System.getenv("GITHUB_ACTIONS") != "true"))
+val useEnvironment = credentials.values.any { it != null }
+if (publishing || useEnvironment) {
+    val missing = credentials.filterValues { it == null }.keys
+    check(missing.isEmpty()) { "Missing Android signing credentials: $missing" }
+    check(!credentials["ANDROID_KEY_ALIAS"].equals("androiddebugkey", ignoreCase = true)) {
+        "Android debug key cannot be used for release signing"
+    }
+}
+
+// Local key.properties remains optional and can never satisfy a publishing build.
+val localKeys = Properties()
+val localFile = rootProject.file("key.properties")
+if (testBuild && !useEnvironment && localFile.isFile) {
+    localFile.inputStream().use { localKeys.load(it) }
 }
 
 android {
@@ -26,13 +47,23 @@ android {
 
     signingConfigs {
         create("release") {
-            keyAlias = keystoreProperties["keyAlias"] as String?
-            keyPassword = keystoreProperties["keyPassword"] as String?
-            val storeFileName = keystoreProperties["storeFile"] as String?
-            if (storeFileName != null) {
-                storeFile = file(storeFileName)
+            if (useEnvironment) {
+                val encoded = credentials.getValue("ANDROID_KEYSTORE_BASE64")!!
+                val bytes = Base64.getDecoder().decode(encoded.filterNot { it.isWhitespace() })
+                check(bytes.isNotEmpty()) { "Android keystore is empty" }
+                val temporary = Files.createTempFile("yolo-signing-", ".keystore").toFile()
+                temporary.deleteOnExit()
+                temporary.writeBytes(bytes)
+                storeFile = temporary
+                storePassword = credentials["ANDROID_KEYSTORE_PASSWORD"]
+                keyAlias = credentials["ANDROID_KEY_ALIAS"]
+                keyPassword = credentials["ANDROID_KEY_PASSWORD"]
+            } else if (localKeys.isNotEmpty()) {
+                storeFile = file(localKeys.getProperty("storeFile"))
+                storePassword = localKeys.getProperty("storePassword")
+                keyAlias = localKeys.getProperty("keyAlias")
+                keyPassword = localKeys.getProperty("keyPassword")
             }
-            storePassword = keystoreProperties["storePassword"] as String?
         }
     }
 
@@ -69,10 +100,10 @@ android {
     buildTypes {
         release {
             isDebuggable = false
-            signingConfig = if (keystorePropertiesFile.exists() && keystoreProperties.containsKey("keyAlias")) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
+            signingConfig = when {
+                useEnvironment || localKeys.isNotEmpty() -> signingConfigs.getByName("release")
+                testBuild -> signingConfigs.getByName("debug")
+                else -> null // Non-publishing CI builds stay unsigned.
             }
         }
     }

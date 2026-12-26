@@ -173,7 +173,7 @@ The Android release workflow uses Java 17 and Flutter 3.38.3. Install Android SD
 
 Select Download on first use. Each task downloads a YOLO11n parameter and weight pair (about 5–6 MB) from Hugging Face using the pinned [registry entry](mobile_app/assets/registry.json). The app verifies size and SHA-256 before loading and rechecks private cached files offline. CPU and system Vulkan are supported. For F-Droid builds append `--dart-define=ENABLE_GITHUB_UPDATER=false` to the build command.
 
-Build the APK from the repository root. The local build uses the debug signing key unless `mobile_app/android/key.properties` supplies the release signing configuration, including `keyAlias`.
+Build the APK from the repository root. Local tests use debug signing unless you provide signing environment variables or `mobile_app/android/key.properties`. Tagged releases and manual publication from main require all four [release signing secrets](docs/fdroid/SUBMISSION_CHECKLIST.md#release-signing).
 
 ```bash
 cd mobile_app
