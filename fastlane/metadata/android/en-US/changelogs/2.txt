@@ -1,0 +1,1 @@
+Smaller app with verified model downloads, light and dark themes and clearer camera permission controls.

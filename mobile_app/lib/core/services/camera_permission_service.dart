@@ -1,13 +1,15 @@
 import 'package:flutter/services.dart';
 
 class CameraPermissionService {
-  static const MethodChannel _channel =
-      MethodChannel('com.taha.yoloncnn/permission');
+  static const MethodChannel _channel = MethodChannel(
+    'com.taha.yoloncnn/permission',
+  );
 
   static Future<bool> checkPermission() async {
     try {
-      final bool? res =
-          await _channel.invokeMethod<bool>('checkCameraPermission');
+      final bool? res = await _channel.invokeMethod<bool>(
+        'checkCameraPermission',
+      );
       return res ?? false;
     } catch (_) {
       return false;
@@ -16,8 +18,9 @@ class CameraPermissionService {
 
   static Future<bool> requestPermission() async {
     try {
-      final bool? res =
-          await _channel.invokeMethod<bool>('requestCameraPermission');
+      final bool? res = await _channel.invokeMethod<bool>(
+        'requestCameraPermission',
+      );
       return res ?? false;
     } catch (_) {
       return false;

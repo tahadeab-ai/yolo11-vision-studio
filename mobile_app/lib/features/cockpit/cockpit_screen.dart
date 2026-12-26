@@ -1,3 +1,5 @@
+import '../../core/services/model_store.dart';
+import '../settings/settings_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/services/camera_permission_service.dart';
@@ -11,12 +13,17 @@ class CockpitScreen extends StatefulWidget {
   State<CockpitScreen> createState() => _CockpitScreenState();
 }
 
-class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserver {
+class _CockpitScreenState extends State<CockpitScreen>
+    with WidgetsBindingObserver {
   bool _hasPermission = false;
   bool _isCheckingPermission = true;
   bool _isArabic = false;
   bool _isPaused = false;
   bool _isLoadingModel = false;
+  bool _ready = false;
+  bool _checkedUpdates = false;
+  double? _progress;
+  String? _failure;
 
   // Mode: Live Camera vs Media Studio
   bool _isMediaStudio = false;
@@ -52,7 +59,9 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _checkAndRequestCameraPermission();
+    _isArabic =
+        WidgetsBinding.instance.platformDispatcher.locale.languageCode == 'ar';
+    _prepare();
   }
 
   @override
@@ -63,11 +72,18 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!_ready) return;
     if (state == AppLifecycleState.resumed) {
-      if (!_isPaused && (_hasPermission || _isMediaStudio)) {
+      if (!_hasPermission && !_isCheckingPermission) {
+        CameraPermissionService.checkPermission().then((granted) {
+          if (mounted && granted) setState(() => _hasPermission = true);
+        });
+      }
+      if (!_isPaused) {
         NihuiNativeController.setPaused(false);
       }
-    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
       NihuiNativeController.setPaused(true);
     }
   }
@@ -75,66 +91,139 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
   Future<void> _checkAndRequestCameraPermission() async {
     setState(() => _isCheckingPermission = true);
     final granted = await CameraPermissionService.checkPermission();
-    if (granted) {
-      setState(() {
-        _hasPermission = true;
-        _isCheckingPermission = false;
-      });
-    } else {
-      final req = await CameraPermissionService.requestPermission();
-      setState(() {
-        _hasPermission = req;
-        _isCheckingPermission = false;
-      });
+    final allowed =
+        granted || await CameraPermissionService.requestPermission();
+    if (!mounted) return;
+    setState(() {
+      _hasPermission = allowed;
+      _isCheckingPermission = false;
+    });
+  }
+
+  Future<void> _prepare({bool download = false}) async {
+    if (_isLoadingModel) return;
+    setState(() {
+      _isLoadingModel = true;
+      _failure = null;
+      _progress = null;
+    });
+    try {
+      final available = await ModelStore.prepare(
+        _selectedTask,
+        download: download,
+        progress: (value) {
+          if (mounted) setState(() => _progress = value);
+        },
+      );
+      if (!mounted || !available) return;
+      final loaded = await NihuiNativeController.reloadModel(
+        taskId: _selectedTask.id,
+        modelId: _selectedModel.id,
+        cpuGpu: _selectedBackend.id,
+      );
+      if (!mounted) return;
+      if (!loaded) throw StateError('NCNN');
+      setState(() => _ready = true);
+      if (_isCheckingPermission) await _checkAndRequestCameraPermission();
+      if (mounted && !_checkedUpdates) {
+        _checkedUpdates = true;
+        checkUpdates(context, _isArabic);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _ready = false;
+          _failure = e is FormatException
+              ? (_isArabic
+                    ? 'فشل التحقق من SHA-256'
+                    : 'Model verification failed (SHA-256).')
+              : (_isArabic
+                    ? 'تعذر تحميل النموذج. تحقق من الاتصال والمساحة المتاحة.'
+                    : 'Could not load the model. Check your connection and free space.');
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _isLoadingModel = false);
     }
   }
 
-  Future<void> _onTaskChanged(NihuiTask task) async {
+  void _onTaskChanged(NihuiTask task) {
     if (_selectedTask == task || _isLoadingModel) return;
-    setState(() {
-      _selectedTask = task;
-      _isLoadingModel = true;
-    });
-    await NihuiNativeController.reloadModel(
-      taskId: _selectedTask.id,
-      modelId: _selectedModel.id,
-      cpuGpu: _selectedBackend.id,
-    );
-    if (mounted) {
-      setState(() => _isLoadingModel = false);
-    }
+    _selectedTask = task;
+    _ready = false;
+    _prepare();
   }
 
-  Future<void> _onModelChanged(NihuiModel model) async {
+  void _onModelChanged(NihuiModel model) {
     if (_selectedModel == model || _isLoadingModel) return;
-    setState(() {
-      _selectedModel = model;
-      _isLoadingModel = true;
-    });
-    await NihuiNativeController.reloadModel(
-      taskId: _selectedTask.id,
-      modelId: _selectedModel.id,
-      cpuGpu: _selectedBackend.id,
-    );
-    if (mounted) {
-      setState(() => _isLoadingModel = false);
-    }
+    _selectedModel = model;
+    _prepare();
   }
 
-  Future<void> _onBackendChanged(NihuiBackend backend) async {
+  void _onBackendChanged(NihuiBackend backend) {
     if (_selectedBackend == backend || _isLoadingModel) return;
-    setState(() {
-      _selectedBackend = backend;
-      _isLoadingModel = true;
-    });
-    await NihuiNativeController.reloadModel(
-      taskId: _selectedTask.id,
-      modelId: _selectedModel.id,
-      cpuGpu: _selectedBackend.id,
+    _selectedBackend = backend;
+    _prepare();
+  }
+
+  void _settings() => Navigator.push(
+    context,
+    MaterialPageRoute<void>(builder: (_) => SettingsScreen(_isArabic)),
+  );
+
+  Widget _modelPrompt() {
+    final ar = _isArabic;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          children: [
+            Icon(
+              _failure == null
+                  ? Icons.cloud_download_outlined
+                  : Icons.error_outline,
+              size: 48,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'YOLO11n • ${ar ? _selectedTask.labelAr : _selectedTask.labelEn}',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 12),
+            if (_isLoadingModel) ...[
+              LinearProgressIndicator(value: _progress),
+              const SizedBox(height: 12),
+              Text(
+                _progress != null
+                    ? '${(_progress! * 100).round()}%'
+                    : (ar
+                          ? 'جارٍ التحقق من SHA-256 وتحميل النموذج'
+                          : 'Checking SHA-256 and loading model…'),
+              ),
+            ] else ...[
+              Text(
+                _failure ??
+                    (ar
+                        ? 'تنزيل من Hugging Face (حوالي ٦ ميغابايت) والتحقق من SHA-256 للاستخدام دون اتصال.'
+                        : 'Download about 6 MB from Hugging Face. After SHA-256 verification this task works offline.'),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 18),
+              FilledButton.icon(
+                onPressed: () => _prepare(download: true),
+                icon: const Icon(Icons.download),
+                label: Text(
+                  _failure != null
+                      ? (ar ? 'إعادة المحاولة' : 'Retry')
+                      : (ar ? 'تنزيل النموذج' : 'Download model'),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
-    if (mounted) {
-      setState(() => _isLoadingModel = false);
-    }
   }
 
   Future<void> _onSwitchMode(bool toMediaStudio) async {
@@ -158,15 +247,12 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
     setState(() {
       _activeMediaName = _isArabic ? sample['nameAr']! : sample['name']!;
     });
-    await NihuiNativeController.feedPhoto(
-      path: sample['path']!,
-      isAsset: true,
-    );
+    await NihuiNativeController.feedPhoto(path: sample['path']!, isAsset: true);
   }
 
   Future<void> _pickGalleryMedia(String type) async {
     final res = await NihuiNativeController.pickMedia(type);
-    if (res != null && res.containsKey('path')) {
+    if (mounted && res != null && res.containsKey('path')) {
       final path = res['path'] as String;
       final mediaType = res['type'] as String? ?? type;
       setState(() {
@@ -202,7 +288,20 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.black,
+      appBar: AppBar(
+        toolbarHeight: 48,
+        title: Text(
+          _ready ? 'YOLO11n  •  SHA-256 ✓' : 'YOLO NCNN',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        actions: [
+          IconButton(
+            onPressed: _settings,
+            tooltip: _isArabic ? 'الإعدادات' : 'Settings',
+            icon: const Icon(Icons.settings_outlined),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Column(
           children: [
@@ -214,89 +313,109 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
             // ==========================================
             // ZONE 2: CENTER 3:4 VIEWPORT CARD (Expanded)
             // ==========================================
-            Expanded(
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  child: AspectRatio(
-                    aspectRatio: 3.0 / 4.0,
-                    child: Container(
-                      clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0A0C10),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: AppTokens.hairline.withValues(alpha: 0.7),
-                          width: 1.5,
-                        ),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Colors.black87,
-                            blurRadius: 12,
-                            offset: Offset(0, 4),
+            if (!_ready)
+              Expanded(child: _modelPrompt())
+            else
+              Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    child: AspectRatio(
+                      aspectRatio: 3.0 / 4.0,
+                      child: Container(
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0A0C10),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: AppTokens.hairline.withValues(alpha: 0.7),
+                            width: 1.5,
                           ),
-                        ],
-                      ),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          // Native SurfaceView platform view
-                          if (_hasPermission || _isMediaStudio)
-                            const AndroidView(
-                              viewType: 'nihui_camera_surface',
-                              creationParamsCodec: StandardMessageCodec(),
-                            )
-                          else if (_isCheckingPermission)
-                            _buildLoadingView()
-                          else
-                            _buildPermissionPromptView(),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Colors.black87,
+                              blurRadius: 12,
+                              offset: Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            // Native SurfaceView platform view
+                            if (_hasPermission || _isMediaStudio)
+                              const AndroidView(
+                                viewType: 'nihui_camera_surface',
+                                creationParamsCodec: StandardMessageCodec(),
+                              )
+                            else if (_isCheckingPermission)
+                              _buildLoadingView()
+                            else
+                              SingleChildScrollView(
+                                child: _buildPermissionPromptView(),
+                              ),
 
-                          // Model Loading Indicator
-                          if (_isLoadingModel)
-                            _buildModelLoadingOverlay(),
+                            // Model Loading Indicator
+                            if (_isLoadingModel) _buildModelLoadingOverlay(),
 
-                          // Active Media Mode Badge
-                          if (_isMediaStudio)
-                            Positioned(
-                              top: 8,
-                              left: 8,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: Colors.black87.withValues(alpha: 0.8),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(color: AppTokens.accent.withValues(alpha: 0.6)),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(Icons.photo_library_rounded, size: 12, color: AppTokens.accent),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      _activeMediaName,
-                                      style: const TextStyle(
-                                        fontFamily: AppTokens.fontMono,
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.bold,
-                                        color: AppTokens.accent,
+                            // Active Media Mode Badge
+                            if (_isMediaStudio)
+                              Positioned(
+                                top: 8,
+                                left: 8,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black87.withValues(
+                                      alpha: 0.8,
+                                    ),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: AppTokens.accent.withValues(
+                                        alpha: 0.6,
                                       ),
                                     ),
-                                  ],
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.photo_library_rounded,
+                                        size: 12,
+                                        color: AppTokens.accent,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        _activeMediaName,
+                                        style: const TextStyle(
+                                          fontFamily: AppTokens.fontMono,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                          color: AppTokens.accent,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
 
             // ==========================================
             // ZONE 3: BOTTOM STUDIO BAR (Fixed Height)
             // ==========================================
-            _buildBottomStudioBar(),
+            if (_ready) _buildBottomStudioBar(),
           ],
         ),
       ),
@@ -307,6 +426,7 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
   // ZONE 1: TOP CONTROL HEADER
   // -------------------------------------------------------------
   Widget _buildTopControlHeader() {
+    final colors = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
       child: Column(
@@ -320,16 +440,16 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                 child: Container(
                   height: 38,
                   decoration: BoxDecoration(
-                    color: AppTokens.surfaceGlass,
+                    color: colors.surfaceContainer,
                     borderRadius: BorderRadius.circular(19),
-                    border: Border.all(color: AppTokens.hairline),
+                    border: Border.all(color: colors.outlineVariant),
                   ),
                   child: PopupMenuButton<NihuiModel>(
                     tooltip: _isArabic ? 'اختيار النموذج' : 'Select Model',
-                    color: const Color(0xFF161922),
+                    color: colors.surfaceContainerHigh,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
-                      side: const BorderSide(color: AppTokens.hairline),
+                      side: BorderSide(color: colors.outlineVariant),
                     ),
                     initialValue: _selectedModel,
                     onSelected: _onModelChanged,
@@ -341,9 +461,13 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                           child: Row(
                             children: [
                               Icon(
-                                isSelected ? Icons.check_circle_rounded : Icons.circle_outlined,
+                                isSelected
+                                    ? Icons.check_circle_rounded
+                                    : Icons.circle_outlined,
                                 size: 16,
-                                color: isSelected ? AppTokens.accent : AppTokens.muted,
+                                color: isSelected
+                                    ? colors.primary
+                                    : colors.onSurfaceVariant,
                               ),
                               const SizedBox(width: 8),
                               Text(
@@ -351,8 +475,12 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                                 style: TextStyle(
                                   fontFamily: AppTokens.fontMono,
                                   fontSize: 13,
-                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                  color: isSelected ? AppTokens.accent : AppTokens.text,
+                                  fontWeight: isSelected
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
+                                  color: isSelected
+                                      ? colors.primary
+                                      : colors.onSurface,
                                 ),
                               ),
                             ],
@@ -364,19 +492,27 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       child: Row(
                         children: [
-                          const Icon(Icons.memory_rounded, size: 16, color: AppTokens.accent),
+                          Icon(
+                            Icons.memory_rounded,
+                            size: 16,
+                            color: colors.primary,
+                          ),
                           const SizedBox(width: 6),
                           Text(
                             _selectedModel.label,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTokens.fontMono,
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
-                              color: AppTokens.accent,
+                              color: colors.primary,
                             ),
                           ),
                           const Spacer(),
-                          const Icon(Icons.arrow_drop_down_rounded, size: 20, color: AppTokens.muted),
+                          Icon(
+                            Icons.arrow_drop_down_rounded,
+                            size: 20,
+                            color: colors.onSurfaceVariant,
+                          ),
                         ],
                       ),
                     ),
@@ -390,9 +526,9 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                 height: 38,
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
-                  color: AppTokens.surfaceGlass,
+                  color: colors.surfaceContainer,
                   borderRadius: BorderRadius.circular(19),
-                  border: Border.all(color: AppTokens.hairline),
+                  border: Border.all(color: colors.outlineVariant),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -401,9 +537,14 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                     return GestureDetector(
                       onTap: () => _onBackendChanged(b),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
-                          color: isSelected ? AppTokens.accent : Colors.transparent,
+                          color: isSelected
+                              ? colors.primary
+                              : Colors.transparent,
                           borderRadius: BorderRadius.circular(14),
                         ),
                         child: Text(
@@ -412,7 +553,9 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                             fontFamily: AppTokens.fontMono,
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
-                            color: isSelected ? Colors.black : AppTokens.muted,
+                            color: isSelected
+                                ? colors.onPrimary
+                                : colors.onSurfaceVariant,
                           ),
                         ),
                       ),
@@ -428,9 +571,9 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
           Container(
             height: 34,
             decoration: BoxDecoration(
-              color: AppTokens.surfaceGlass,
+              color: colors.surfaceContainer,
               borderRadius: BorderRadius.circular(17),
-              border: Border.all(color: AppTokens.hairline),
+              border: Border.all(color: colors.outlineVariant),
             ),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -463,13 +606,23 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                   return GestureDetector(
                     onTap: () => _onTaskChanged(task),
                     child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: 2,
+                        vertical: 2,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
-                        color: isSelected ? AppTokens.accent.withValues(alpha: 0.25) : Colors.transparent,
+                        color: isSelected
+                            ? colors.primary.withValues(alpha: 0.25)
+                            : Colors.transparent,
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(
-                          color: isSelected ? AppTokens.accent : Colors.transparent,
+                          color: isSelected
+                              ? colors.primary
+                              : Colors.transparent,
                         ),
                       ),
                       child: Row(
@@ -478,7 +631,9 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                           Icon(
                             icon,
                             size: 13,
-                            color: isSelected ? AppTokens.accent : AppTokens.muted,
+                            color: isSelected
+                                ? colors.primary
+                                : colors.onSurfaceVariant,
                           ),
                           const SizedBox(width: 4),
                           Text(
@@ -486,8 +641,12 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                             style: TextStyle(
                               fontFamily: AppTokens.fontCairo,
                               fontSize: 11,
-                              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                              color: isSelected ? AppTokens.accent : AppTokens.text,
+                              fontWeight: isSelected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: isSelected
+                                  ? colors.primary
+                                  : colors.onSurface,
                             ),
                           ),
                         ],
@@ -507,6 +666,7 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
   // ZONE 3: BOTTOM STUDIO BAR
   // -------------------------------------------------------------
   Widget _buildBottomStudioBar() {
+    final colors = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
       child: Column(
@@ -517,9 +677,9 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
             height: 36,
             padding: const EdgeInsets.all(2),
             decoration: BoxDecoration(
-              color: AppTokens.surfaceGlass,
+              color: colors.surfaceContainer,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppTokens.hairline),
+              border: Border.all(color: colors.outlineVariant),
             ),
             child: Row(
               children: [
@@ -530,7 +690,9 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                     onTap: () => _onSwitchMode(false),
                     child: Container(
                       decoration: BoxDecoration(
-                        color: !_isMediaStudio ? AppTokens.accent : Colors.transparent,
+                        color: !_isMediaStudio
+                            ? colors.primary
+                            : Colors.transparent,
                         borderRadius: BorderRadius.circular(16),
                       ),
                       alignment: Alignment.center,
@@ -540,7 +702,9 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                           Icon(
                             Icons.videocam_rounded,
                             size: 16,
-                            color: !_isMediaStudio ? Colors.black : AppTokens.muted,
+                            color: !_isMediaStudio
+                                ? colors.onPrimary
+                                : colors.onSurfaceVariant,
                           ),
                           const SizedBox(width: 6),
                           Text(
@@ -549,7 +713,9 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                               fontFamily: AppTokens.fontCairo,
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
-                              color: !_isMediaStudio ? Colors.black : AppTokens.muted,
+                              color: !_isMediaStudio
+                                  ? colors.onPrimary
+                                  : colors.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -565,7 +731,9 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                     onTap: () => _onSwitchMode(true),
                     child: Container(
                       decoration: BoxDecoration(
-                        color: _isMediaStudio ? AppTokens.accent : Colors.transparent,
+                        color: _isMediaStudio
+                            ? colors.primary
+                            : Colors.transparent,
                         borderRadius: BorderRadius.circular(16),
                       ),
                       alignment: Alignment.center,
@@ -575,7 +743,9 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                           Icon(
                             Icons.auto_awesome_motion_rounded,
                             size: 16,
-                            color: _isMediaStudio ? Colors.black : AppTokens.muted,
+                            color: _isMediaStudio
+                                ? colors.onPrimary
+                                : colors.onSurfaceVariant,
                           ),
                           const SizedBox(width: 6),
                           Text(
@@ -584,7 +754,9 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                               fontFamily: AppTokens.fontCairo,
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
-                              color: _isMediaStudio ? Colors.black : AppTokens.muted,
+                              color: _isMediaStudio
+                                  ? colors.onPrimary
+                                  : colors.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -610,32 +782,51 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                     ...List.generate(_samples.length, (i) {
                       final sample = _samples[i];
                       final isSel = i == _selectedSampleIndex;
-                      final name = _isArabic ? sample['nameAr']! : sample['name']!;
+                      final name = _isArabic
+                          ? sample['nameAr']!
+                          : sample['name']!;
                       return GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: () => _loadSamplePhoto(i),
                         child: Container(
                           margin: const EdgeInsets.only(right: 6),
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
-                            color: isSel ? AppTokens.accent.withValues(alpha: 0.3) : const Color(0xFF161922),
+                            color: isSel
+                                ? colors.primary.withValues(alpha: 0.3)
+                                : colors.surfaceContainerHigh,
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: isSel ? AppTokens.accent : AppTokens.hairline,
+                              color: isSel
+                                  ? colors.primary
+                                  : colors.outlineVariant,
                             ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.image_outlined, size: 12, color: isSel ? AppTokens.accent : AppTokens.muted),
+                              Icon(
+                                Icons.image_outlined,
+                                size: 12,
+                                color: isSel
+                                    ? colors.primary
+                                    : colors.onSurfaceVariant,
+                              ),
                               const SizedBox(width: 4),
                               Text(
                                 name,
                                 style: TextStyle(
                                   fontFamily: AppTokens.fontCairo,
                                   fontSize: 11,
-                                  fontWeight: isSel ? FontWeight.bold : FontWeight.normal,
-                                  color: isSel ? AppTokens.accent : AppTokens.text,
+                                  fontWeight: isSel
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
+                                  color: isSel
+                                      ? colors.primary
+                                      : colors.onSurface,
                                 ),
                               ),
                             ],
@@ -648,23 +839,30 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                       onTap: () => _pickGalleryMedia('image'),
                       child: Container(
                         margin: const EdgeInsets.only(right: 6),
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF161922),
+                          color: colors.surfaceContainerHigh,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppTokens.hairline),
+                          border: Border.all(color: colors.outlineVariant),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.add_photo_alternate_outlined, size: 12, color: AppTokens.accent),
+                            Icon(
+                              Icons.add_photo_alternate_outlined,
+                              size: 12,
+                              color: colors.primary,
+                            ),
                             const SizedBox(width: 4),
                             Text(
                               _isArabic ? 'صورة من المعرض' : 'Gallery Photo',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: AppTokens.fontCairo,
                                 fontSize: 11,
-                                color: AppTokens.text,
+                                color: colors.onSurface,
                               ),
                             ),
                           ],
@@ -675,23 +873,30 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                       behavior: HitTestBehavior.opaque,
                       onTap: () => _pickGalleryMedia('video'),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF161922),
+                          color: colors.surfaceContainerHigh,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppTokens.hairline),
+                          border: Border.all(color: colors.outlineVariant),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.video_library_outlined, size: 12, color: AppTokens.accent),
+                            Icon(
+                              Icons.video_library_outlined,
+                              size: 12,
+                              color: colors.primary,
+                            ),
                             const SizedBox(width: 4),
                             Text(
                               _isArabic ? 'فيديو من المعرض' : 'Gallery Video',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: AppTokens.fontCairo,
                                 fontSize: 11,
-                                color: AppTokens.text,
+                                color: colors.onSurface,
                               ),
                             ),
                           ],
@@ -710,9 +915,9 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
             height: 44,
             padding: const EdgeInsets.symmetric(horizontal: 16),
             decoration: BoxDecoration(
-              color: AppTokens.surfaceGlass,
+              color: colors.surfaceContainer,
               borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: AppTokens.hairline),
+              border: Border.all(color: colors.outlineVariant),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -721,18 +926,21 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                 IconButton(
                   tooltip: _isArabic ? 'English' : 'عربي',
                   icon: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
-                      border: Border.all(color: AppTokens.hairline),
+                      border: Border.all(color: colors.outlineVariant),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
                       _isArabic ? 'EN' : 'عربي',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTokens.fontCairo,
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
-                        color: AppTokens.accent,
+                        color: colors.primary,
                       ),
                     ),
                   ),
@@ -745,8 +953,10 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                       ? (_isArabic ? 'اختيار وسائط' : 'Pick Media')
                       : (_isArabic ? 'تبديل الكاميرا' : 'Flip Camera'),
                   icon: Icon(
-                    _isMediaStudio ? Icons.add_photo_alternate_rounded : Icons.flip_camera_ios_outlined,
-                    color: AppTokens.text,
+                    _isMediaStudio
+                        ? Icons.add_photo_alternate_rounded
+                        : Icons.flip_camera_ios_outlined,
+                    color: colors.onSurface,
                     size: 20,
                   ),
                   onPressed: _onFlipCamera,
@@ -759,7 +969,7 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                       : (_isArabic ? 'إيقاف مؤقت' : 'Pause'),
                   icon: Icon(
                     _isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-                    color: _isPaused ? AppTokens.warn : AppTokens.accent,
+                    color: _isPaused ? colors.error : colors.primary,
                     size: 24,
                   ),
                   onPressed: _onTogglePause,
@@ -767,8 +977,14 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
 
                 // Info Dialog
                 IconButton(
-                  tooltip: _isArabic ? 'معلومات واختبارات' : 'Info & Benchmarks',
-                  icon: const Icon(Icons.info_outline_rounded, color: AppTokens.text, size: 20),
+                  tooltip: _isArabic
+                      ? 'معلومات واختبارات'
+                      : 'Info & Benchmarks',
+                  icon: Icon(
+                    Icons.info_outline_rounded,
+                    color: colors.onSurface,
+                    size: 20,
+                  ),
                   onPressed: _showInfoDialog,
                 ),
               ],
@@ -792,10 +1008,16 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                leading: const Icon(Icons.camera_alt_rounded, color: AppTokens.accent),
+                leading: const Icon(
+                  Icons.camera_alt_rounded,
+                  color: AppTokens.accent,
+                ),
                 title: Text(
                   _isArabic ? 'التقاط صورة بالكاميرا' : 'Take Camera Snapshot',
-                  style: const TextStyle(fontFamily: AppTokens.fontCairo, color: Colors.white),
+                  style: const TextStyle(
+                    fontFamily: AppTokens.fontCairo,
+                    color: Colors.white,
+                  ),
                 ),
                 onTap: () {
                   Navigator.pop(context);
@@ -803,10 +1025,18 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.photo_library_rounded, color: AppTokens.accent),
+                leading: const Icon(
+                  Icons.photo_library_rounded,
+                  color: AppTokens.accent,
+                ),
                 title: Text(
-                  _isArabic ? 'اختيار صورة من المعرض' : 'Pick Photo from Gallery',
-                  style: const TextStyle(fontFamily: AppTokens.fontCairo, color: Colors.white),
+                  _isArabic
+                      ? 'اختيار صورة من المعرض'
+                      : 'Pick Photo from Gallery',
+                  style: const TextStyle(
+                    fontFamily: AppTokens.fontCairo,
+                    color: Colors.white,
+                  ),
                 ),
                 onTap: () {
                   Navigator.pop(context);
@@ -814,10 +1044,18 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.video_library_rounded, color: AppTokens.accent),
+                leading: const Icon(
+                  Icons.video_library_rounded,
+                  color: AppTokens.accent,
+                ),
                 title: Text(
-                  _isArabic ? 'اختيار فيديو من المعرض' : 'Pick Video from Gallery',
-                  style: const TextStyle(fontFamily: AppTokens.fontCairo, color: Colors.white),
+                  _isArabic
+                      ? 'اختيار فيديو من المعرض'
+                      : 'Pick Video from Gallery',
+                  style: const TextStyle(
+                    fontFamily: AppTokens.fontCairo,
+                    color: Colors.white,
+                  ),
                 ),
                 onTap: () {
                   Navigator.pop(context);
@@ -849,7 +1087,10 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
                 const SizedBox(
                   width: 14,
                   height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: AppTokens.accent),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppTokens.accent,
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Text(
@@ -892,10 +1133,22 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _infoRow(_isArabic ? 'الوضع النشط:' : 'Active Mode:', _isMediaStudio ? 'Media Studio Lab' : 'Live Camera'),
-              _infoRow(_isArabic ? 'المهمة الحالية:' : 'Active Task:', '${_selectedTask.id}: ${_selectedTask.labelEn}'),
-              _infoRow(_isArabic ? 'النموذج النشط:' : 'Active Model:', _selectedModel.label),
-              _infoRow(_isArabic ? 'المعالج:' : 'Backend:', _selectedBackend.labelEn),
+              _infoRow(
+                _isArabic ? 'الوضع النشط:' : 'Active Mode:',
+                _isMediaStudio ? 'Media Studio Lab' : 'Live Camera',
+              ),
+              _infoRow(
+                _isArabic ? 'المهمة الحالية:' : 'Active Task:',
+                '${_selectedTask.id}: ${_selectedTask.labelEn}',
+              ),
+              _infoRow(
+                _isArabic ? 'النموذج النشط:' : 'Active Model:',
+                _selectedModel.label,
+              ),
+              _infoRow(
+                _isArabic ? 'المعالج:' : 'Backend:',
+                _selectedBackend.labelEn,
+              ),
               const Divider(color: AppTokens.hairline, height: 20),
               Text(
                 _isArabic
@@ -932,8 +1185,23 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(fontFamily: AppTokens.fontCairo, color: AppTokens.muted, fontSize: 12)),
-          Text(value, style: const TextStyle(fontFamily: AppTokens.fontMono, color: AppTokens.text, fontSize: 12, fontWeight: FontWeight.bold)),
+          Text(
+            label,
+            style: const TextStyle(
+              fontFamily: AppTokens.fontCairo,
+              color: AppTokens.muted,
+              fontSize: 12,
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              fontFamily: AppTokens.fontMono,
+              color: AppTokens.text,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
         ],
       ),
     );
@@ -949,7 +1217,9 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
             const CircularProgressIndicator(color: AppTokens.accent),
             const SizedBox(height: 16),
             Text(
-              _isArabic ? 'جاري التحقق من الصلاحيات...' : 'Checking camera permission...',
+              _isArabic
+                  ? 'جاري التحقق من الصلاحيات...'
+                  : 'Checking camera permission...',
               style: const TextStyle(
                 fontFamily: AppTokens.fontCairo,
                 color: AppTokens.muted,
@@ -970,7 +1240,11 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.videocam_off_outlined, size: 64, color: AppTokens.warn),
+            const Icon(
+              Icons.videocam_off_outlined,
+              size: 64,
+              color: AppTokens.warn,
+            ),
             const SizedBox(height: 16),
             Text(
               _isArabic ? 'إذن الكاميرا مطلوب' : 'Camera Permission Required',
@@ -999,13 +1273,28 @@ class _CockpitScreenState extends State<CockpitScreen> with WidgetsBindingObserv
               icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
               label: Text(
                 _isArabic ? 'منح الإذن' : 'Grant Permission',
-                style: const TextStyle(fontFamily: AppTokens.fontCairo, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontFamily: AppTokens.fontCairo,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTokens.accent,
                 foregroundColor: Colors.black,
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: CameraPermissionService.openAppSettings,
+              child: Text(
+                _isArabic ? 'إعدادات الأذونات' : 'Open permission settings',
+                style: const TextStyle(color: AppTokens.accent),
               ),
             ),
           ],

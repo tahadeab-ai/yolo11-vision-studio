@@ -3,6 +3,13 @@ name: PR release guard and docs
 on:
   pull_request:
     branches: [main]
+    paths:
+      - 'mobile_app/**'
+      - '.github/workflows/android_release.yml'
+      - '.github/workflows/pr-static-checks.yml'
+      - 'README.md'
+      - 'docs/fdroid/**'
+      - 'fastlane/metadata/android/**'
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -10,10 +17,6 @@ permissions:
 
 jobs:
   static-check:
-    if: >-
-      github.event.pull_request.number == 1 &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.head_ref == 'docs/local-build-model-assets'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -25,8 +28,10 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /README.md
+            /docs/fdroid/SUBMISSION_CHECKLIST.md
             /.github/workflows/android_release.yml
             /mobile_app/android/app/build.gradle.kts
+            /mobile_app/assets/registry.json
 
       - name: Verify distribution guards and build-doc links
         env:
@@ -57,6 +62,10 @@ jobs:
               "startsWith(github.ref, 'refs/tags/v') || "
               "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')"
           )
+          assert "PUBLISH_RELEASE: $" + "{{ " + guard + " }}" in workflow
+          for step in ("Require release credentials before checkout", "Verify release signature before distribution"):
+              assert f"- name: {step}\n        if: env.PUBLISH_RELEASE == 'true'" in workflow
+              assert workflow.index(step) < workflow.index("actions/upload-artifact@")
           for action in ("actions/upload-artifact", "softprops/action-gh-release"):
               conditions = re.findall(
                   rf"^        if: (.+)\n        uses: {re.escape(action)}@",

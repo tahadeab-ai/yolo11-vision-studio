@@ -46,6 +46,8 @@ class MainActivity : FlutterActivity() {
     private var pendingMediaPickerResult: MethodChannel.Result? = null
     private var cameraPhotoFile: File? = null
 
+    private val models by lazy { ModelAssets(this) }
+
     // Native synchronizer & Surface readiness
     val nativeLock = Any()
     @Volatile var isSurfaceReady = false
@@ -72,15 +74,47 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true)
-            setTurnScreenOn(true)
-        }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.taha.yoloncnn/storage")
+            .setMethodCallHandler { call, result ->
+                val preferences = getSharedPreferences("updates", MODE_PRIVATE)
+                when (call.method) {
+                    "directory" -> result.success(models.root.path)
+                    "mount" -> {
+                        val task = call.arguments as Int
+                        kotlin.concurrent.thread {
+                            try {
+                                models.mount(task)
+                                runOnUiThread { result.success(null) }
+                            } catch (e: Exception) {
+                                runOnUiThread { result.error("mount", e.message, null) }
+                            }
+                        }
+                    }
+                    "skipped" -> result.success(preferences.getString("skip", null))
+                    "skip" -> {
+                        preferences.edit().putString("skip", call.arguments as String).apply()
+                        result.success(null)
+                    }
+                    "browse" -> {
+                        val url = Uri.parse(call.arguments as String)
+                        if (url.scheme != "https" || url.host != "github.com") {
+                            result.error("url", "Invalid release URL", null)
+                        } else try {
+                            startActivity(Intent(Intent.ACTION_VIEW, url))
+                            result.success(null)
+                        } catch (e: android.content.ActivityNotFoundException) {
+                            result.error("browser", "No browser available", null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
 
         // Register native SurfaceView platform view
         flutterEngine.platformViewsController.registry.registerViewFactory(
@@ -133,8 +167,8 @@ class MainActivity : FlutterActivity() {
 
                     var ok = false
                     synchronized(nativeLock) {
-                        ok = yolo11ncnn.loadModel(assets, taskid, modelid, cpugpu)
-                        isModelLoaded = true
+                        ok = yolo11ncnn.loadModel(models[taskid], taskid, modelid, cpugpu)
+                        isModelLoaded = ok
                         Log.i(TAG, "reloadModel(task=$taskid, model=$modelid, cpugpu=$cpugpu) -> $ok")
 
                         // If in Media Studio with an active photo, re-feed immediately
@@ -301,19 +335,13 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
-                "stopVideo" -> {
-                    synchronized(nativeLock) {
-                        stopVideoSafely()
-                    }
-                    result.success(true)
-                }
                 "pickMedia" -> {
                     val type = call.argument<String>("type") ?: "image"
                     pendingMediaPickerResult = result
 
                     when (type) {
                         "camera" -> {
-                            val photoFile = File(cacheDir, "camera_snap_${System.currentTimeMillis()}.jpg")
+                            val photoFile = File(File(cacheDir, "captures").apply { mkdirs() }, "camera_snap_${System.currentTimeMillis()}.jpg")
                             cameraPhotoFile = photoFile
                             val photoUri = FileProvider.getUriForFile(
                                 this,
@@ -362,19 +390,6 @@ class MainActivity : FlutterActivity() {
                             }
                         }
                     }
-                }
-                "getState" -> {
-                    val state = mapOf(
-                        "taskid" to currentTask,
-                        "modelid" to currentModel,
-                        "cpugpu" to currentCpuGpu,
-                        "facing" to currentFacing,
-                        "isCameraOpen" to isCameraOpen,
-                        "isPaused" to isPaused,
-                        "isMediaMode" to isMediaMode,
-                        "isSurfaceReady" to isSurfaceReady
-                    )
-                    result.success(state)
                 }
                 else -> result.notImplemented()
             }
@@ -496,11 +511,7 @@ class MainActivity : FlutterActivity() {
                 return
             }
 
-            if (!isModelLoaded) {
-                val ok = yolo11ncnn.loadModel(assets, currentTask, currentModel, currentCpuGpu)
-                isModelLoaded = true
-                Log.i(TAG, "Initial loadModel (task=$currentTask, model=$currentModel, cpugpu=$currentCpuGpu) -> $ok")
-            }
+            if (!isModelLoaded) return
 
             if (!isPaused && !isMediaMode) {
                 startCameraSafely()
@@ -529,6 +540,7 @@ class MainActivity : FlutterActivity() {
     }
 
     fun startCameraSafely() {
+        if (!isModelLoaded) return
         if (isMediaMode) {
             Log.d(TAG, "startCameraSafely: in media mode, ignoring camera start")
             return

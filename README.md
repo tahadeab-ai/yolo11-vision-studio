@@ -38,7 +38,7 @@ In V1, stretching the 3:4 camera texture across a 19:9 display caused telemetry 
 ```text
 ┌────────────────────────────────────────────────────────────────────────┐
 │ ZONE 1: TOP CONTROL HEADER (Fixed Height, No Overlap)                  │
-│  [Row 1] Model Selector (n-320, s-320, m-320, ...) + Backend (CPU/GPU) │
+│  [Row 1] Model Selector (n-320, n-480, n-640) + Backend (CPU/GPU) │
 │  [Row 2] 5 Vision Task Chips (0:Det, 1:Seg, 2:Pose, 3:Cls, 4:OBB)      │
 ├────────────────────────────────────────────────────────────────────────┤
 │ ZONE 2: CENTER 3:4 VIEWPORT CARD (Letterboxed, Native Aspect Ratio)    │
@@ -66,7 +66,7 @@ In V1, stretching the 3:4 camera texture across a 19:9 display caused telemetry 
 
 ## 3. Media Studio Lab & Native C++ Feed Bridge
 
-The **Media Studio Lab** enables offline testing of still photographs (camera snapshots, built-in benchmarks, gallery images) and recorded videos against all 5 vision tasks and 9 model profiles without relying on custom decoders.
+The **Media Studio Lab** enables offline testing of still photographs (camera snapshots, built-in benchmarks, gallery images) and recorded videos against all 5 vision tasks and 3 resolutions without relying on custom decoders.
 
 ### Native Feed Bridge (`yolo11ncnn_feed.cpp`)
 - Rather than duplicating neural inference in Dart or Java, Media Studio leverages `libyolo11ncnn.so` directly.
@@ -136,15 +136,13 @@ yolo11-vision-studio/
     │   │   ├── build.gradle.kts               # Android build config & NDK build rules
     │   │   └── src/main/
     │   │       ├── AndroidManifest.xml        # Permissions, camera features & FileProvider
-    │   │       ├── assets/                    # NCNN model params & bin assets
     │   │       ├── cpp/
     │   │       │   └── yolo11ncnn_feed.cpp    # Native C++ Media Studio frame bridge
     │   │       ├── java/com/tencent/yolo11ncnn/
     │   │       │   └── YOLO11Ncnn.java        # JNI Bridge to libyolo11ncnn.so
     │   │       ├── jniLibs/arm64-v8a/
     │   │       │   ├── libyolo11ncnn.so       # Prebuilt nihui multi-task NCNN engine
-    │   │       │   ├── libyolo11ncnn_feed.so  # Native Media Studio frame feed library
-    │   │       │   └── libvulkan_freedreno.so # Qualcomm Turnip Vulkan driver
+    │   │       │   └── libyolo11ncnn_feed.so  # Native Media Studio frame feed library
     │   │       └── kotlin/com/taha/yoloncnn/
     │   │           └── MainActivity.kt        # SurfaceView platform view, lifecycle & MethodChannel
     │   └── build.gradle.kts
@@ -173,21 +171,9 @@ Download the arm64-v8a APK and its SHA-256 checksum from the [Releases tab](http
 
 The Android release workflow uses Java 17 and Flutter 3.38.3. Install Android SDK Platform 36 and NDK 28.2.13676358, as specified by the [app's Gradle configuration](mobile_app/android/app/build.gradle.kts).
 
-The checkout includes the five YOLO11n model weights. To build with the YOLO11s and YOLO11m weights as well, extract the model assets from the same pinned upstream APK used by the [release workflow](.github/workflows/android_release.yml). The following Bash commands run from the repository root and overwrite matching model files in the checkout.
+Select Download on first use. Each task downloads a YOLO11n parameter and weight pair (about 5–6 MB) from Hugging Face using the pinned [registry entry](mobile_app/assets/registry.json). The app verifies size and SHA-256 before loading and rechecks private cached files offline. CPU and system Vulkan are supported. For F-Droid builds append `--dart-define=ENABLE_GITHUB_UPDATER=false` to the build command.
 
-```bash
-(
-  set -e
-  archive_dir=$(mktemp -d)
-  trap 'rm -f "$archive_dir/nihui.apk" && rmdir "$archive_dir"' EXIT
-  curl -fSL -o "$archive_dir/nihui.apk" \
-    https://github.com/nihui/ncnn-android-yolo11/releases/download/20261020.5f73d53/ncnn-android-yolo11-20261020.5f73d53.apk
-  unzip -o -j "$archive_dir/nihui.apk" 'assets/*.bin' 'assets/*.param' \
-    -d mobile_app/android/app/src/main/assets/
-)
-```
-
-Build the APK from the repository root. The local build uses the debug signing key unless `mobile_app/android/key.properties` supplies the release signing configuration, including `keyAlias`.
+Build the APK from the repository root. Local tests use debug signing unless you provide signing environment variables or `mobile_app/android/key.properties`. Tagged releases and manual publication from main require all four [release signing secrets](docs/fdroid/SUBMISSION_CHECKLIST.md#release-signing).
 
 ```bash
 cd mobile_app

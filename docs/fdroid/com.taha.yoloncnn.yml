@@ -1,0 +1,30 @@
+Categories:
+  - Multimedia
+License: AGPL-3.0-only
+SourceCode: https://github.com/tahadeab-ai/yolo11-vision-studio
+IssueTracker: https://github.com/tahadeab-ai/yolo11-vision-studio/issues
+
+AutoName: YOLO NCNN Detector
+RepoType: git
+Repo: https://github.com/tahadeab-ai/yolo11-vision-studio.git
+
+Builds:
+  - versionName: 2.1.0
+    versionCode: 2
+    commit: v2.1.0
+    subdir: mobile_app
+    output: build/app/outputs/flutter-apk/app-release.apk
+    srclibs:
+      - flutter@3.38.3
+    build:
+      - export PUB_CACHE=$$flutter$$/.pub-cache
+      - $$flutter$$/bin/flutter config --no-analytics
+      - $$flutter$$/bin/flutter pub get
+      - $$flutter$$/bin/flutter build apk --release --target-platform android-arm64 --dart-define=ENABLE_GITHUB_UPDATER=false
+    ndk: 28.2.13676358
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+UpdateCheckData: 'mobile_app/pubspec.yaml|version: [0-9.]+\+([0-9]+)|.|version: ([0-9.]+)\+'
+CurrentVersion: 2.1.0
+CurrentVersionCode: 2

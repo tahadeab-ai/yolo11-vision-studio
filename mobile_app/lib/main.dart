@@ -15,22 +15,23 @@ class YoloNcnnCockpitApp extends StatelessWidget {
     return MaterialApp(
       title: 'YOLO NCNN Real-Time Detector',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: Colors.black,
-        colorScheme: const ColorScheme.dark(
-          primary: Colors.cyanAccent,
-          secondary: Colors.amberAccent,
-        ),
+      theme: ThemeData(
+        useMaterial3: true,
+        colorSchemeSeed: Colors.teal,
+        fontFamily: "Cairo",
+      ),
+      darkTheme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.dark,
+        colorSchemeSeed: Colors.cyan,
+        fontFamily: "Cairo",
       ),
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      supportedLocales: const [
-        Locale('en', 'US'),
-        Locale('ar', 'SA'),
-      ],
+      supportedLocales: const [Locale('en', 'US'), Locale('ar', 'SA')],
       home: const CockpitScreen(),
     );
   }
