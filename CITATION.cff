@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata from this file."
+title: "YOLO11 Vision Studio: On-Device Android Computer Vision Studio"
+type: software
+authors:
+  - given-names: "Taha Mohammed Mohammed Saleh"
+    family-names: "Dhiab"
+    affiliation: "Thamar University"
+    email: "tahadeab60@gmail.com"
+repository-code: "https://github.com/tahadeab-ai/yolo11-vision-studio"
+license: AGPL-3.0
+version: "2.1.0"
+date-released: "2026-12-26"
