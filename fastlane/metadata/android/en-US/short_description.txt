@@ -1,0 +1,1 @@
+Detect objects and estimate poses on your device with YOLO11n.

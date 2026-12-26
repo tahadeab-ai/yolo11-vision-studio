@@ -24,10 +24,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
-    }
-
     signingConfigs {
         create("release") {
             keyAlias = keystoreProperties["keyAlias"] as String?
@@ -53,16 +49,17 @@ android {
         }
     }
 
-    androidResources {
-        noCompress += listOf("bin", "param")
-    }
+    // Only Flutter-generated assets belong in this APK, even with stale local weights.
+    sourceSets.getByName("main").assets.setSrcDirs(emptyList<String>())
 
-    aaptOptions {
-        noCompress += listOf("bin", "param")
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
 
     packaging {
         jniLibs {
+            useLegacyPackaging = true
             excludes += "lib/armeabi-v7a/**"
             excludes += "lib/x86/**"
             excludes += "lib/x86_64/**"
@@ -71,12 +68,19 @@ android {
 
     buildTypes {
         release {
+            isDebuggable = false
             signingConfig = if (keystorePropertiesFile.exists() && keystoreProperties.containsKey("keyAlias")) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")
             }
         }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 
