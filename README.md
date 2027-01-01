@@ -92,6 +92,17 @@ s_on_image(g_camera_ptr, nv21_bytes, width, height);
 
 ---
 
+## On-Device Inference Flow
+
+```mermaid
+flowchart LR
+    Cam["Camera / Media Studio (NV21)"] --> JNI["Kotlin / JNI Bridge (nativeLock)"]
+    JNI --> NCNN["Tencent NCNN (Vulkan / CPU)"]
+    NCNN --> Out["Native ANativeWindow Overlay (5 Tasks)"]
+```
+
+---
+
 ## 4. Five Supported Vision Tasks
 
 Runtime 1-tap switching across all 5 YOLO11 model families:
@@ -211,3 +222,7 @@ This project is licensed under the **GNU Affero General Public License v3.0 (AGP
 - **Hugging Face Model Suite:** [tahadhiab/yolo11-ncnn-mobile-suite](https://huggingface.co/tahadhiab/yolo11-ncnn-mobile-suite)
 - **GitHub Release Bundle:** [weights-v1.0.0 (yolo11n-ncnn-mobile-suite.zip)](https://github.com/tahadeab-ai/yolo11-vision-studio/releases/tag/weights-v1.0.0)
 - **OTA ModelOps Registry:** [tahadeab-ai/edge-modelops-registry](https://github.com/tahadeab-ai/edge-modelops-registry)
+
+---
+
+**Author:** Taha Dhiab (`tahadeab60@gmail.com`) · [GitHub](https://github.com/tahadeab-ai) · [Hugging Face](https://huggingface.co/tahadhiab) · [LinkedIn](https://www.linkedin.com/in/taha-dhiab)
