@@ -1,17 +1,17 @@
 name: Model store transport formatter and synthetic tests
 on:
   push:
-    branches: ['qual/model-store-transport-format-1b60aa04-v2']
+    branches: ['qual/model-store-transport-format-a8d69c6b-v3']
     paths: ['.github/workflows/model-store-transport-qualification.yml']
 permissions:
   contents: read
 jobs:
   qualify:
-    if: github.event_name == 'push' && github.run_attempt == '1' && github.repository == 'tahadeab-ai/yolo11-vision-studio' && github.ref == 'refs/heads/qual/model-store-transport-format-1b60aa04-v2' && github.event.before == '0000000000000000000000000000000000000000' && github.event.created == true && github.event.deleted == false && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
+    if: github.event_name == 'push' && github.run_attempt == '1' && github.repository == 'tahadeab-ai/yolo11-vision-studio' && github.ref == 'refs/heads/qual/model-store-transport-format-a8d69c6b-v3' && github.event.before == '0000000000000000000000000000000000000000' && github.event.created == true && github.event.deleted == false && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     concurrency:
-      group: yolo11-model-store-transport-format-1b60aa04-v2
+      group: yolo11-model-store-transport-format-a8d69c6b-v3
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -28,9 +28,9 @@ jobs:
           from pathlib import Path
           def git(*args):
               return subprocess.check_output(["git", *args], text=True).strip()
-          base = "1b60aa0464c4a628411ecbf5eae1dc8c51f16188"
+          base = "a8d69c6b0ded919ad1d31d0e81c867c92e35d744"
           workflow = ".github/workflows/model-store-transport-qualification.yml"
-          ref = "refs/heads/qual/model-store-transport-format-1b60aa04-v2"
+          ref = "refs/heads/qual/model-store-transport-format-a8d69c6b-v3"
           head = git("rev-parse","HEAD")
           assert head == os.environ["GITHUB_SHA"] and git("rev-list","--parents","-n1","HEAD") == f"{head} {base}"
           event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
@@ -40,11 +40,11 @@ jobs:
           assert os.environ["GITHUB_REF"] == ref and os.environ["GITHUB_WORKFLOW_SHA"] == head
           assert os.environ["GITHUB_WORKFLOW_REF"] == f"tahadeab-ai/yolo11-vision-studio/{workflow}@{ref}"
           assert os.environ["GITHUB_EVENT_NAME"] == "push" and os.environ["GITHUB_RUN_ATTEMPT"] == "1"
-          files = {"mobile_app/lib/core/services/model_store.dart":["3850000add796efe0996d7e3dd8bd7539135d863","664954051c4d27f3f685bf8f157a2d479b362c32"],"mobile_app/test/model_test.dart":["3fa94fe1f8b246f06fdffbf33a149ec283513266","ded3e72b811667769a8547721bb454bc336b1d8e"]}
-          pins = {"mobile_app/pubspec.yaml":"be3cd88d9642db1e3257afb502641d7a4f66a4ff","mobile_app/pubspec.lock":"90302cee627c8b4208702deb1026cd0a2f8eb06f","mobile_app/analysis_options.yaml":"0d2902135caece481a035652d88970c80e29cc7e","mobile_app/assets/registry.json":"9770d543a0c26b08b891c0589234ce6bf1902eab",".github/workflows/android_release.yml":"53d2a8ea3462bf6371e2170ae08a9e6dcabc398c","mobile_app/lib/core/services/nihui_native_controller.dart":"7f35ec1f9546285f58ef31a226daeb66398449ed","mobile_app/test/cockpit_test.dart":"04427fd52e878a6fe7f66b2800bf48e1ea2e3164","mobile_app/test/update_test.dart":"b5cd5fe4a2ed31596a4f3c9e4233f82245b92e6e"}
-          expected = sorted([f"M\t{p}" for p in files]+[f"A\t{workflow}"])
+          files = {"mobile_app/test/model_test.dart":["ded3e72b811667769a8547721bb454bc336b1d8e","3943101feb3282df9f9ac66861bb5d12e23c9617"]}
+          pins = {"mobile_app/lib/core/services/model_store.dart":"664954051c4d27f3f685bf8f157a2d479b362c32","mobile_app/pubspec.yaml":"be3cd88d9642db1e3257afb502641d7a4f66a4ff","mobile_app/pubspec.lock":"90302cee627c8b4208702deb1026cd0a2f8eb06f","mobile_app/analysis_options.yaml":"0d2902135caece481a035652d88970c80e29cc7e","mobile_app/assets/registry.json":"9770d543a0c26b08b891c0589234ce6bf1902eab",".github/workflows/android_release.yml":"53d2a8ea3462bf6371e2170ae08a9e6dcabc398c","mobile_app/lib/core/services/nihui_native_controller.dart":"7f35ec1f9546285f58ef31a226daeb66398449ed","mobile_app/test/cockpit_test.dart":"04427fd52e878a6fe7f66b2800bf48e1ea2e3164","mobile_app/test/update_test.dart":"b5cd5fe4a2ed31596a4f3c9e4233f82245b92e6e"}
+          expected = sorted([f"M\t{p}" for p in files]+[f"M\t{workflow}"])
           assert sorted(git("diff","--name-status","--no-renames",base,"HEAD").splitlines()) == expected
-          assert not git("ls-tree",base,"--",workflow)
+          assert git("rev-parse",base+":"+workflow) == "47d86c3e0d2c29c0ad2ef720e2944f41060543c5"
           for path,(before,after) in files.items():
               assert git("rev-parse",base+":"+path) == before and git("rev-parse","HEAD:"+path) == after
               assert Path(path).is_file() and not Path(path).is_symlink() and git("hash-object","--no-filters",path) == after
@@ -152,7 +152,7 @@ jobs:
       - name: Retain only the two formatted source files and manifest
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: yolo-formatted-source-1b60aa04
+          name: yolo-formatted-source-a8d69c6b-v3
           path: |
             ${{ runner.temp }}/yolo-formatted-source/model_store.dart
             ${{ runner.temp }}/yolo-formatted-source/model_test.dart

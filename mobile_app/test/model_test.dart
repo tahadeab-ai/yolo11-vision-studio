@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:object_detector/core/services/model_store.dart';
 import 'package:object_detector/core/services/nihui_native_controller.dart';
