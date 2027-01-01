@@ -1,17 +1,17 @@
 name: Cockpit UI formatter and model-free widget qualification
 on:
   push:
-    branches: ['qual/cockpit-ui-fixture-1b60aa04-v2']
+    branches: ['qual/cockpit-ui-fixture-5402b50-v1']
     paths: ['.github/workflows/cockpit-ui-qualification.yml']
 permissions:
   contents: read
 jobs:
   qualify:
-    if: github.event_name == 'push' && github.run_attempt == '1' && github.repository == 'tahadeab-ai/yolo11-vision-studio' && github.ref == 'refs/heads/qual/cockpit-ui-fixture-1b60aa04-v2' && github.event.before == '0000000000000000000000000000000000000000' && github.event.created == true && github.event.deleted == false && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
+    if: github.event_name == 'push' && github.run_attempt == '1' && github.repository == 'tahadeab-ai/yolo11-vision-studio' && github.ref == 'refs/heads/qual/cockpit-ui-fixture-5402b50-v1' && github.event.before == '0000000000000000000000000000000000000000' && github.event.created == true && github.event.deleted == false && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     concurrency:
-      group: yolo11-cockpit-ui-fixture-1b60aa04-v2
+      group: yolo11-cockpit-ui-fixture-5402b50-v1
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -28,9 +28,9 @@ jobs:
           from pathlib import Path
           def git(*args):
               return subprocess.check_output(["git", *args], text=True).strip()
-          base = "1b60aa0464c4a628411ecbf5eae1dc8c51f16188"
+          base = "5402b50f0a87a4e032726e33aae3af1eb24a2c7f"
           workflow = ".github/workflows/cockpit-ui-qualification.yml"
-          ref = "refs/heads/qual/cockpit-ui-fixture-1b60aa04-v2"
+          ref = "refs/heads/qual/cockpit-ui-fixture-5402b50-v1"
           head = git("rev-parse","HEAD")
           assert head == os.environ["GITHUB_SHA"] and git("rev-list","--parents","-n1","HEAD") == f"{head} {base}"
           event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
@@ -40,11 +40,11 @@ jobs:
           assert os.environ["GITHUB_REF"] == ref and os.environ["GITHUB_WORKFLOW_SHA"] == head
           assert os.environ["GITHUB_WORKFLOW_REF"] == f"tahadeab-ai/yolo11-vision-studio/{workflow}@{ref}"
           assert os.environ["GITHUB_EVENT_NAME"] == "push" and os.environ["GITHUB_RUN_ATTEMPT"] == "1"
-          files = {"mobile_app/lib/features/cockpit/cockpit_screen.dart":["5c16d79d40c6f694f59ad001181e68eb9af87ed4","298f8879bf4a3b9f880a1645ea768ffa4211975f"],"mobile_app/lib/features/settings/settings_screen.dart":["cc71903b87d5b9dd90a495cb7089fc756d5d2303","3e503dd264a01b728a044a41bbc345e7b4172f6d"],"mobile_app/test/cockpit_test.dart":["04427fd52e878a6fe7f66b2800bf48e1ea2e3164","94a7538a04d10399144b576af4f33790af7f5caf"]}
+          files = {"mobile_app/lib/features/cockpit/cockpit_screen.dart":["298f8879bf4a3b9f880a1645ea768ffa4211975f","298f8879bf4a3b9f880a1645ea768ffa4211975f"],"mobile_app/lib/features/settings/settings_screen.dart":["3e503dd264a01b728a044a41bbc345e7b4172f6d","3e503dd264a01b728a044a41bbc345e7b4172f6d"],"mobile_app/test/cockpit_test.dart":["94a7538a04d10399144b576af4f33790af7f5caf","5cc032df767a2117b17fc70f35cf97d7e6f0b76c"]}
           pins = {"mobile_app/pubspec.yaml":"be3cd88d9642db1e3257afb502641d7a4f66a4ff","mobile_app/pubspec.lock":"90302cee627c8b4208702deb1026cd0a2f8eb06f","mobile_app/analysis_options.yaml":"0d2902135caece481a035652d88970c80e29cc7e","mobile_app/assets/registry.json":"9770d543a0c26b08b891c0589234ce6bf1902eab",".github/workflows/android_release.yml":"53d2a8ea3462bf6371e2170ae08a9e6dcabc398c","mobile_app/lib/core/services/model_store.dart":"3850000add796efe0996d7e3dd8bd7539135d863","mobile_app/lib/core/services/nihui_native_controller.dart":"7f35ec1f9546285f58ef31a226daeb66398449ed","mobile_app/lib/core/services/camera_permission_service.dart":"477603215ba5cb96fdc88fb8bf7eea55d126b6ce","mobile_app/lib/core/services/github_update_service.dart":"85dfc9a1cb61b60daf5b7251e4bea6cca27b27fa","mobile_app/lib/core/theme/design_tokens.dart":"90356dc636ea38064f04f30bd914b7c71f9f9a3b","mobile_app/lib/main.dart":"a0bc0e9f26f84fe569fb4dd342873bc7ed312d96","mobile_app/test/model_test.dart":"3fa94fe1f8b246f06fdffbf33a149ec283513266","mobile_app/test/update_test.dart":"b5cd5fe4a2ed31596a4f3c9e4233f82245b92e6e","mobile_app/assets/fonts/Cairo-Regular.ttf":"b19f14e493d8d12aa62e754f3dc8c8a31ba06ab2","mobile_app/assets/fonts/Cairo-SemiBold.ttf":"12acdc8480545d858b79aa19ec5d8607c14ba36b","mobile_app/assets/fonts/Cairo-Bold.ttf":"e9fef3c66514a3b12ee0742ee8ce607b8f2dff90"}
-          expected = sorted([f"M\t{p}" for p in files]+[f"A\t{workflow}"])
+          expected = sorted(["M\tmobile_app/test/cockpit_test.dart",f"M\t{workflow}"])
           assert sorted(git("diff","--name-status","--no-renames",base,"HEAD").splitlines()) == expected
-          assert not git("ls-tree",base,"--",workflow)
+          assert git("rev-parse",base+":"+workflow) == "6ab95e7105b41c2d8b60f80f82729f2f47a95e76"
           for path,(before,after) in files.items():
               assert git("rev-parse",base+":"+path) == before and git("rev-parse","HEAD:"+path) == after
               assert Path(path).is_file() and not Path(path).is_symlink() and git("hash-object","--no-filters",path) == after
@@ -295,7 +295,7 @@ jobs:
       - name: Retain only formatted UI source and synthetic captures
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: yolo-cockpit-ui-fixture-1b60aa04
+          name: yolo-cockpit-ui-fixture-5402b50
           path: |
             ${{ runner.temp }}/yolo-cockpit-ui-receipt/cockpit_screen.dart
             ${{ runner.temp }}/yolo-cockpit-ui-receipt/settings_screen.dart

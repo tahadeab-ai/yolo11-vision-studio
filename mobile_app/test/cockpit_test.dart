@@ -125,7 +125,9 @@ void main() {
       for (var i = 0; i < 100; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
         await tester.pump(const Duration(milliseconds: 15));
-        if (calls.length == 2 && find.text('Download model').evaluate().isNotEmpty) break;
+        if (calls.length == 2 && find.text('Download model').evaluate().isNotEmpty) {
+          break;
+        }
       }
     });
     await tester.pumpAndSettle();
