@@ -76,7 +76,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final ar = widget.ar;
-    return Scaffold(
+    return Directionality(
+      textDirection: ar ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
       appBar: AppBar(title: Text(ar ? 'حول التطبيق' : 'About & settings')),
       body: ListView(
         children: [
@@ -113,6 +115,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     },
             ),
         ],
+      ),
       ),
     );
   }
