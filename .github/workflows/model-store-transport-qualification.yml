@@ -1,17 +1,17 @@
 name: Model store transport formatter and synthetic tests
 on:
   push:
-    branches: ['qual/model-store-transport-format-a8d69c6b-v3']
+    branches: ['qual/model-store-transport-format-d3d9a059-v5']
     paths: ['.github/workflows/model-store-transport-qualification.yml']
 permissions:
   contents: read
 jobs:
   qualify:
-    if: github.event_name == 'push' && github.run_attempt == '1' && github.repository == 'tahadeab-ai/yolo11-vision-studio' && github.ref == 'refs/heads/qual/model-store-transport-format-a8d69c6b-v3' && github.event.before == '0000000000000000000000000000000000000000' && github.event.created == true && github.event.deleted == false && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
+    if: github.event_name == 'push' && github.run_attempt == '1' && github.repository == 'tahadeab-ai/yolo11-vision-studio' && github.ref == 'refs/heads/qual/model-store-transport-format-d3d9a059-v5' && github.event.before == '0000000000000000000000000000000000000000' && github.event.created == true && github.event.deleted == false && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     concurrency:
-      group: yolo11-model-store-transport-format-a8d69c6b-v3
+      group: yolo11-model-store-transport-format-d3d9a059-v5
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -28,9 +28,9 @@ jobs:
           from pathlib import Path
           def git(*args):
               return subprocess.check_output(["git", *args], text=True).strip()
-          base = "a8d69c6b0ded919ad1d31d0e81c867c92e35d744"
+          base = "d3d9a059446b248996e44a267b9b489d4a43a81a"
           workflow = ".github/workflows/model-store-transport-qualification.yml"
-          ref = "refs/heads/qual/model-store-transport-format-a8d69c6b-v3"
+          ref = "refs/heads/qual/model-store-transport-format-d3d9a059-v5"
           head = git("rev-parse","HEAD")
           assert head == os.environ["GITHUB_SHA"] and git("rev-list","--parents","-n1","HEAD") == f"{head} {base}"
           event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
@@ -40,11 +40,11 @@ jobs:
           assert os.environ["GITHUB_REF"] == ref and os.environ["GITHUB_WORKFLOW_SHA"] == head
           assert os.environ["GITHUB_WORKFLOW_REF"] == f"tahadeab-ai/yolo11-vision-studio/{workflow}@{ref}"
           assert os.environ["GITHUB_EVENT_NAME"] == "push" and os.environ["GITHUB_RUN_ATTEMPT"] == "1"
-          files = {"mobile_app/test/model_test.dart":["ded3e72b811667769a8547721bb454bc336b1d8e","3943101feb3282df9f9ac66861bb5d12e23c9617"]}
-          pins = {"mobile_app/lib/core/services/model_store.dart":"664954051c4d27f3f685bf8f157a2d479b362c32","mobile_app/pubspec.yaml":"be3cd88d9642db1e3257afb502641d7a4f66a4ff","mobile_app/pubspec.lock":"90302cee627c8b4208702deb1026cd0a2f8eb06f","mobile_app/analysis_options.yaml":"0d2902135caece481a035652d88970c80e29cc7e","mobile_app/assets/registry.json":"9770d543a0c26b08b891c0589234ce6bf1902eab",".github/workflows/android_release.yml":"53d2a8ea3462bf6371e2170ae08a9e6dcabc398c","mobile_app/lib/core/services/nihui_native_controller.dart":"7f35ec1f9546285f58ef31a226daeb66398449ed","mobile_app/test/cockpit_test.dart":"04427fd52e878a6fe7f66b2800bf48e1ea2e3164","mobile_app/test/update_test.dart":"b5cd5fe4a2ed31596a4f3c9e4233f82245b92e6e"}
+          files = {}
+          pins = {"mobile_app/test/model_test.dart":"3943101feb3282df9f9ac66861bb5d12e23c9617","mobile_app/lib/core/services/model_store.dart":"664954051c4d27f3f685bf8f157a2d479b362c32","mobile_app/pubspec.yaml":"be3cd88d9642db1e3257afb502641d7a4f66a4ff","mobile_app/pubspec.lock":"90302cee627c8b4208702deb1026cd0a2f8eb06f","mobile_app/analysis_options.yaml":"0d2902135caece481a035652d88970c80e29cc7e","mobile_app/assets/registry.json":"9770d543a0c26b08b891c0589234ce6bf1902eab",".github/workflows/android_release.yml":"53d2a8ea3462bf6371e2170ae08a9e6dcabc398c","mobile_app/lib/core/services/nihui_native_controller.dart":"7f35ec1f9546285f58ef31a226daeb66398449ed","mobile_app/test/cockpit_test.dart":"04427fd52e878a6fe7f66b2800bf48e1ea2e3164","mobile_app/test/update_test.dart":"b5cd5fe4a2ed31596a4f3c9e4233f82245b92e6e"}
           expected = sorted([f"M\t{p}" for p in files]+[f"M\t{workflow}"])
           assert sorted(git("diff","--name-status","--no-renames",base,"HEAD").splitlines()) == expected
-          assert git("rev-parse",base+":"+workflow) == "47d86c3e0d2c29c0ad2ef720e2944f41060543c5"
+          assert git("rev-parse",base+":"+workflow) == "29de3acbcdf3a3f6aabc9feeb49bbc46665dc6c3"
           for path,(before,after) in files.items():
               assert git("rev-parse",base+":"+path) == before and git("rev-parse","HEAD:"+path) == after
               assert Path(path).is_file() and not Path(path).is_symlink() and git("hash-object","--no-filters",path) == after
@@ -84,42 +84,154 @@ jobs:
           assert changed <= {"M\tmobile_app/lib/core/services/model_store.dart","M\tmobile_app/test/model_test.dart"}
           print("YOLO_MODEL_STORE_FORMATTED_SCOPE_PASS")
           PY
-      - name: Analyze and execute exactly nine model tests (in-memory HTTP only)
+      - name: Execute exact nine tests with official independent file reporter
         working-directory: mobile_app
         shell: bash
         run: |
           set -euo pipefail
-          flutter analyze --no-pub
+          # Prior exact input+SDK formatter/analyzer passed in run 53111808047.
           umask 077
-          report="$RUNNER_TEMP/yolo-model-store-test.jsonl"
-          test ! -e "$report"
-          flutter test --no-pub --machine test/model_test.dart > "$report"
-          python3 -B -I - "$report" <<'PY'
-          import json,sys
+          python3 -B -I - <<'PY'
+          import json,os,selectors,signal,subprocess,time
           from pathlib import Path
-          p=Path(sys.argv[1])
-          assert p.is_file() and not p.is_symlink() and 0<p.stat().st_size<=1048576
-          records=[json.loads(line) for line in p.read_text().splitlines()]
+          def need(ok,stage):
+              if not ok:
+                  print("YOLO_MODEL_STORE_FILE_REPORT_HOLD_"+stage,flush=True)
+                  raise SystemExit(1)
+          report=Path(os.environ["RUNNER_TEMP"])/"yolo-model-store-file-reporter.jsonl"
+          need(not report.exists() and not report.is_symlink(),"REPORT_EXISTS")
+          cap=1048576
+          buffers={"STDOUT":bytearray(),"STDERR":bytearray()}
+          cmd=["flutter","test","--no-pub","--reporter=silent","--file-reporter=json:"+str(report),"test/model_test.dart"]
+          process=subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.PIPE,start_new_session=True)
+          # Keep the direct child unreaped while any group signal is possible.
+          # waitid(WNOWAIT) observes exit without releasing its PID anchor.
+          deadline=time.monotonic()+360
+          selector=selectors.DefaultSelector()
+          selector.register(process.stdout,selectors.EVENT_READ,"STDOUT")
+          selector.register(process.stderr,selectors.EVENT_READ,"STDERR")
+          failure=None
+          cleanup="UNVERIFIED"
+          def exited():
+              status=os.waitid(os.P_PID,process.pid,os.WEXITED|os.WNOHANG|os.WNOWAIT)
+              if status is None: return False
+              if status.si_pid!=process.pid: raise RuntimeError("unexpected child receipt")
+              return True
+          try:
+              while True:
+                  if time.monotonic()>=deadline:
+                      failure="DEADLINE"; break
+                  if report.is_symlink() or (report.exists() and (not report.is_file() or report.stat().st_size>cap)):
+                      failure="REPORT_CAP"; break
+                  child_exited=exited()
+                  if not selector.get_map() and child_exited: break
+                  for key,_ in selector.select(timeout=0.1):
+                      chunk=os.read(key.fileobj.fileno(),65536)
+                      if not chunk:
+                          selector.unregister(key.fileobj); continue
+                      data=buffers[key.data]
+                      if len(data)+len(chunk)>cap:
+                          failure=key.data+"_CAP"; break
+                      data.extend(chunk)
+                  if failure: break
+          except (OSError,RuntimeError):
+              failure="CHILD_OBSERVATION"
+          finally:
+              selector.close()
+              # No poll()/wait() has occurred. Signal only the still-live,
+              # exactly retained process whose session/group are its own PID.
+              if failure:
+                  try:
+                      if not exited():
+                          if os.getpgid(process.pid)==process.pid and os.getsid(process.pid)==process.pid:
+                              if not exited():
+                                  os.killpg(process.pid,signal.SIGKILL)
+                      # A root that already exited is never used to authorize a signal.
+                  except (OSError,RuntimeError):
+                      pass
+              # No group signal is permitted after this first possible reap.
+              try:
+                  process.wait(timeout=10 if failure else max(0.001,deadline-time.monotonic()))
+                  try:
+                      os.killpg(process.pid,0) # non-signalling absence probe only
+                  except ProcessLookupError:
+                      cleanup="GROUP_ABSENT"
+                  except OSError:
+                      cleanup="GROUP_UNVERIFIED"
+                  else:
+                      cleanup="GROUP_PRESENT"
+              except (OSError,subprocess.TimeoutExpired):
+                  cleanup="ROOT_WAIT_UNVERIFIED"
+              process.stdout.close()
+              process.stderr.close()
+          print("YOLO_MODEL_STORE_CHILD_CLEANUP_"+cleanup,flush=True)
+          for stream,data in buffers.items():
+              counts={"BLANK":0,"ANSI":0,"JSON_OBJECT":0,"OTHER":0}
+              for line in data.splitlines():
+                  if not line.strip():
+                      counts["BLANK"]+=1
+                  elif b"\x1b" in line:
+                      counts["ANSI"]+=1
+                  else:
+                      try: parsed=json.loads(line)
+                      except (ValueError,UnicodeError): parsed=None
+                      counts["JSON_OBJECT" if type(parsed) is dict else "OTHER"]+=1
+              print(f"YOLO_MODEL_STORE_{stream}_DIAGNOSTIC BYTES={len(data)} ROWS={sum(counts.values())} "+ " ".join(f"{key}={value}" for key,value in counts.items()),flush=True)
+          print(f"YOLO_MODEL_STORE_FILE_REPORT_EXIT={process.returncode}",flush=True)
+          need(failure is None,failure or "PROCESS")
+          need(cleanup=="GROUP_ABSENT","CLEANUP")
+          need(time.monotonic()<deadline,"FINAL_DEADLINE")
+          need(process.returncode==0,"PROCESS_EXIT")
+          need(report.is_file() and not report.is_symlink() and 0<report.stat().st_size<=cap,"REPORT_BOUND")
+          raw=report.read_bytes()
+          need(raw.endswith(b"\n") and b"\r" not in raw,"REPORT_LINE_ENDINGS")
+          lines=raw[:-1].split(b"\n")
+          need(0<len(lines)<=128 and all(0<len(x)<=65536 for x in lines),"REPORT_ROWS")
+          def unique(pairs):
+              out={}
+              for k,v in pairs:
+                  if k in out: raise ValueError("duplicate key")
+                  out[k]=v
+              return out
+          def bad_constant(_):
+              raise ValueError("non-JSON constant")
+          try: records=[json.loads(line.decode("utf-8","strict"),object_pairs_hook=unique,parse_constant=bad_constant) for line in lines]
+          except (ValueError,UnicodeError):
+              need(False,"REPORT_JSON")
+          allowed={"start","allSuites","suite","group","testStart","testDone","done"}
+          need(all(type(r) is dict and r.get("type") in allowed and type(r.get("time")) is int and r["time"]>=0 for r in records),"EVENT_TYPE")
+          need(records[0]["type"]=="start" and sum(r["type"]=="start" for r in records)==1,"START")
+          need(records[0].get("protocolVersion")=="0.1.1","PROTOCOL")
+          need(records[-1]["type"]=="done" and records[-1].get("success") is True and sum(r["type"]=="done" for r in records)==1,"DONE")
+          suites=[r for r in records if r["type"]=="suite"]
+          all_suites=[r for r in records if r["type"]=="allSuites"]
+          need(len(suites)==1 and len(all_suites)==1 and all_suites[0].get("count")==1,"SUITE_COUNT")
+          suite=suites[0].get("suite",{})
+          expected=Path("test/model_test.dart").resolve()
+          need(type(suite) is dict and type(suite.get("path")) is str and Path(suite["path"]).resolve()==expected and type(suite.get("id")) is int,"SUITE_PATH")
           wanted=set(["reject missing, truncated and same-length corrupted model data","every selectable task maps to one pinned HTTPS pair","initial policy rejects changed repo, revision, filename, size and digest","redirect policy allows exact Hub cache and named official CDN only","private cache rejects symlinks without reading the target","invalid storage response and concurrent preparation never mount or fetch","rejected redirect never reads body or opens unknown host; preserves old scratch","allowed CDN redirect uses a new client and rejects wrong declared size","truncated response cannot mount or install a model"])
           starts={}
-          finished=set()
-          done=[]
+          finished={}
           for r in records:
-              if r.get("type")=="testStart":
-                  test=r["test"]
-                  if test["name"] in wanted:
-                      assert test["id"] not in starts and test["name"] not in starts.values()
-                      starts[test["id"]]=test["name"]
-              elif r.get("type")=="testDone":
-                  i=r["testID"]
-                  if r.get("hidden") is not True:
-                      assert i in starts and i not in finished
-                      assert r.get("result")=="success" and r.get("skipped") is False
-                      finished.add(i)
-              elif r.get("type")=="done":
-                  done.append(r)
-          assert set(starts.values())==wanted and len(starts)==9 and finished==set(starts)
-          assert len(done)==1 and records[-1]==done[0] and done[0].get("success") is True
+              if r["type"]=="testStart":
+                  test=r.get("test",{})
+                  need(type(test) is dict,"TEST_START_SHAPE")
+                  i=test.get("id")
+                  name=test.get("name")
+                  need(type(i) is int and i not in starts and type(name) is str and test.get("suiteID")==suite["id"],"TEST_START")
+                  if name not in wanted:
+                      need(name.startswith("loading ") and Path(name[len("loading "):]).resolve()==expected,"UNEXPECTED_TEST")
+                  need(name not in starts.values(),"DUPLICATE_TEST")
+                  starts[i]=name
+              elif r["type"]=="testDone":
+                  i=r.get("testID")
+                  need(type(i) is int and i in starts and i not in finished and r.get("result")=="success" and r.get("skipped") is False and type(r.get("hidden")) is bool,"TEST_DONE")
+                  need(r["hidden"]==(starts[i] not in wanted),"HIDDEN_CLASS")
+                  finished[i]=r["hidden"]
+          visible={starts[i] for i in finished if not finished[i]}
+          hidden={starts[i] for i in finished if finished[i]}
+          need(visible==wanted and len(visible)==9 and len(hidden)==1 and set(finished)==set(starts),"EXACT_NINE")
+          need(time.monotonic()<deadline,"FINAL_DEADLINE")
           print("YOLO_MODEL_STORE_NINE_ACTUAL_SYNTHETIC_TESTS_PASS")
           PY
       - name: Seal only formatted source and exact test receipt
@@ -152,7 +264,7 @@ jobs:
       - name: Retain only the two formatted source files and manifest
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: yolo-formatted-source-a8d69c6b-v3
+          name: yolo-formatted-source-d3d9a059-v5
           path: |
             ${{ runner.temp }}/yolo-formatted-source/model_store.dart
             ${{ runner.temp }}/yolo-formatted-source/model_test.dart
