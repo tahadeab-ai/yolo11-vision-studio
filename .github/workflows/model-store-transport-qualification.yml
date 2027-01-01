@@ -1,0 +1,161 @@
+name: Model store transport formatter and synthetic tests
+on:
+  push:
+    branches: ['qual/model-store-transport-format-1b60aa04-v2']
+    paths: ['.github/workflows/model-store-transport-qualification.yml']
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.event_name == 'push' && github.run_attempt == '1' && github.repository == 'tahadeab-ai/yolo11-vision-studio' && github.ref == 'refs/heads/qual/model-store-transport-format-1b60aa04-v2' && github.event.before == '0000000000000000000000000000000000000000' && github.event.created == true && github.event.deleted == false && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: yolo11-model-store-transport-format-1b60aa04-v2
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require exact first push and source draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B -I - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          def git(*args):
+              return subprocess.check_output(["git", *args], text=True).strip()
+          base = "1b60aa0464c4a628411ecbf5eae1dc8c51f16188"
+          workflow = ".github/workflows/model-store-transport-qualification.yml"
+          ref = "refs/heads/qual/model-store-transport-format-1b60aa04-v2"
+          head = git("rev-parse","HEAD")
+          assert head == os.environ["GITHUB_SHA"] and git("rev-list","--parents","-n1","HEAD") == f"{head} {base}"
+          event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+          assert event.get("before") == "0"*40 and event.get("after") == head and event.get("ref") == ref
+          assert event.get("created") is True and event.get("deleted") is False
+          assert event.get("sender",{}).get("login") == "tahadeab-ai" and event.get("sender",{}).get("id") == 298242713
+          assert os.environ["GITHUB_REF"] == ref and os.environ["GITHUB_WORKFLOW_SHA"] == head
+          assert os.environ["GITHUB_WORKFLOW_REF"] == f"tahadeab-ai/yolo11-vision-studio/{workflow}@{ref}"
+          assert os.environ["GITHUB_EVENT_NAME"] == "push" and os.environ["GITHUB_RUN_ATTEMPT"] == "1"
+          files = {"mobile_app/lib/core/services/model_store.dart":["3850000add796efe0996d7e3dd8bd7539135d863","664954051c4d27f3f685bf8f157a2d479b362c32"],"mobile_app/test/model_test.dart":["3fa94fe1f8b246f06fdffbf33a149ec283513266","ded3e72b811667769a8547721bb454bc336b1d8e"]}
+          pins = {"mobile_app/pubspec.yaml":"be3cd88d9642db1e3257afb502641d7a4f66a4ff","mobile_app/pubspec.lock":"90302cee627c8b4208702deb1026cd0a2f8eb06f","mobile_app/analysis_options.yaml":"0d2902135caece481a035652d88970c80e29cc7e","mobile_app/assets/registry.json":"9770d543a0c26b08b891c0589234ce6bf1902eab",".github/workflows/android_release.yml":"53d2a8ea3462bf6371e2170ae08a9e6dcabc398c","mobile_app/lib/core/services/nihui_native_controller.dart":"7f35ec1f9546285f58ef31a226daeb66398449ed","mobile_app/test/cockpit_test.dart":"04427fd52e878a6fe7f66b2800bf48e1ea2e3164","mobile_app/test/update_test.dart":"b5cd5fe4a2ed31596a4f3c9e4233f82245b92e6e"}
+          expected = sorted([f"M\t{p}" for p in files]+[f"A\t{workflow}"])
+          assert sorted(git("diff","--name-status","--no-renames",base,"HEAD").splitlines()) == expected
+          assert not git("ls-tree",base,"--",workflow)
+          for path,(before,after) in files.items():
+              assert git("rev-parse",base+":"+path) == before and git("rev-parse","HEAD:"+path) == after
+              assert Path(path).is_file() and not Path(path).is_symlink() and git("hash-object","--no-filters",path) == after
+          for path,digest in pins.items():
+              assert git("rev-parse",base+":"+path) == digest and git("rev-parse","HEAD:"+path) == digest
+              assert Path(path).is_file() and not Path(path).is_symlink() and git("hash-object","--no-filters",path) == digest
+          assert Path(workflow).is_file() and not Path(workflow).is_symlink()
+          assert git("hash-object","--no-filters",workflow) == git("rev-parse","HEAD:"+workflow)
+          assert not git("status","--porcelain")
+          print("YOLO_MODEL_STORE_EXACT_DRAFT_PASS")
+          PY
+      - uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4
+        with:
+          flutter-version: '3.38.3'
+          channel: stable
+          cache: false
+      - name: Format only the two reviewed draft files
+        working-directory: mobile_app
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter --version --machine > "$RUNNER_TEMP/yolo-flutter-version.json"
+          python3 -B - "$RUNNER_TEMP/yolo-flutter-version.json" <<'PY'
+          import json,sys
+          info=json.load(open(sys.argv[1]))
+          assert info["frameworkVersion"]=="3.38.3"
+          print("YOLO_MODEL_STORE_FLUTTER_VERSION_PASS")
+          PY
+          flutter pub get --enforce-lockfile
+          dart format lib/core/services/model_store.dart test/model_test.dart
+          dart format --output=none --set-exit-if-changed lib test
+          git diff --exit-code -- pubspec.yaml pubspec.lock assets/registry.json
+          git diff --cached --exit-code
+          python3 -B -I - <<'PY'
+          import subprocess
+          changed=set(subprocess.check_output(["git","diff","--name-status","--no-renames"],text=True).splitlines())
+          assert changed <= {"M\tmobile_app/lib/core/services/model_store.dart","M\tmobile_app/test/model_test.dart"}
+          print("YOLO_MODEL_STORE_FORMATTED_SCOPE_PASS")
+          PY
+      - name: Analyze and execute exactly nine model tests (in-memory HTTP only)
+        working-directory: mobile_app
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter analyze --no-pub
+          umask 077
+          report="$RUNNER_TEMP/yolo-model-store-test.jsonl"
+          test ! -e "$report"
+          flutter test --no-pub --machine test/model_test.dart > "$report"
+          python3 -B -I - "$report" <<'PY'
+          import json,sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          assert p.is_file() and not p.is_symlink() and 0<p.stat().st_size<=1048576
+          records=[json.loads(line) for line in p.read_text().splitlines()]
+          wanted=set(["reject missing, truncated and same-length corrupted model data","every selectable task maps to one pinned HTTPS pair","initial policy rejects changed repo, revision, filename, size and digest","redirect policy allows exact Hub cache and named official CDN only","private cache rejects symlinks without reading the target","invalid storage response and concurrent preparation never mount or fetch","rejected redirect never reads body or opens unknown host; preserves old scratch","allowed CDN redirect uses a new client and rejects wrong declared size","truncated response cannot mount or install a model"])
+          starts={}
+          finished=set()
+          done=[]
+          for r in records:
+              if r.get("type")=="testStart":
+                  test=r["test"]
+                  if test["name"] in wanted:
+                      assert test["id"] not in starts and test["name"] not in starts.values()
+                      starts[test["id"]]=test["name"]
+              elif r.get("type")=="testDone":
+                  i=r["testID"]
+                  if r.get("hidden") is not True:
+                      assert i in starts and i not in finished
+                      assert r.get("result")=="success" and r.get("skipped") is False
+                      finished.add(i)
+              elif r.get("type")=="done":
+                  done.append(r)
+          assert set(starts.values())==wanted and len(starts)==9 and finished==set(starts)
+          assert len(done)==1 and records[-1]==done[0] and done[0].get("success") is True
+          print("YOLO_MODEL_STORE_NINE_ACTUAL_SYNTHETIC_TESTS_PASS")
+          PY
+      - name: Seal only formatted source and exact test receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B -I - <<'PY'
+          import hashlib,json,os,subprocess
+          from pathlib import Path
+          def git(*args):
+              return subprocess.check_output(["git",*args],text=True).strip()
+          paths=["mobile_app/lib/core/services/model_store.dart","mobile_app/test/model_test.dart"]
+          assert set(git("diff","--name-status","--no-renames").splitlines()) <= {"M\t"+p for p in paths}
+          assert not git("diff","--cached","--name-status")
+          assert not any(Path("mobile_app/build").rglob("*.apk"))
+          target=Path(os.environ["RUNNER_TEMP"])/"yolo-formatted-source"
+          target.mkdir()
+          manifest={"head":git("rev-parse","HEAD"),"test_count":9,"scope":"formatted source only; synthetic tests; no APK or real model transfer","files":[]}
+          for p in paths:
+              source=Path(p)
+              assert source.is_file() and not source.is_symlink() and 0<source.stat().st_size<=65536
+              data=source.read_bytes()
+              name=source.name
+              dest=target/name
+              with dest.open("xb") as f: f.write(data)
+              manifest["files"].append({"path":p,"file":name,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest(),"git":git("hash-object","--no-filters",p)})
+          with (target/"manifest.json").open("x") as f: json.dump(manifest,f,indent=2)
+          print("YOLO_MODEL_STORE_FORMATTED_SOURCE_RECEIPT_PASS")
+          PY
+      - name: Retain only the two formatted source files and manifest
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: yolo-formatted-source-1b60aa04
+          path: |
+            ${{ runner.temp }}/yolo-formatted-source/model_store.dart
+            ${{ runner.temp }}/yolo-formatted-source/model_test.dart
+            ${{ runner.temp }}/yolo-formatted-source/manifest.json
+          if-no-files-found: error
+          retention-days: 1
