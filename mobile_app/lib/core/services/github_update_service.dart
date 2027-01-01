@@ -12,6 +12,35 @@ class GitHubUpdateService {
   static const repository = 'tahadeab-ai/yolo11-vision-studio';
   static const _platform = MethodChannel('com.taha.yoloncnn/storage');
   static final _stable = RegExp(r'^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$');
+  static final _apkName = RegExp(r'^[A-Za-z0-9_.+-]+\.apk$');
+  static const _downloadPrefix =
+      'https://github.com/$repository/releases/download/';
+  static const _maxTagLength = 64;
+  static const _maxAssetNameLength = 128;
+  static const _maxPendingSkips = 8;
+  static Future<void> _skipTail = Future<void>.value();
+  static int _pendingSkips = 0;
+
+  static bool _fullMatch(RegExp pattern, String value) {
+    final match = pattern.firstMatch(value);
+    return match != null && match.start == 0 && match.end == value.length;
+  }
+
+  static bool _stableTag(String tag) =>
+      tag.length <= _maxTagLength && _fullMatch(_stable, tag);
+
+  static bool _safeApkName(String name) =>
+      name.length <= _maxAssetNameLength && _fullMatch(_apkName, name);
+
+  static bool _advertisesApk(String name) =>
+      name.length >= 4 &&
+      name.substring(name.length - 4).toLowerCase() == '.apk';
+
+  static bool _newerTag(String tag) =>
+      _stableTag(tag) && _compare(tag, 'v$version') > 0;
+
+  static String _assetUrl(String tag, String name) =>
+      '$_downloadPrefix$tag/$name';
 
   static int _compare(String a, String b) {
     final left = a.substring(1).split('.');
@@ -24,35 +53,55 @@ class GitHubUpdateService {
   }
 
   static ({String tag, String url})? select(List releases, {String? skipped}) {
-    ({String tag, String url})? best;
+    // Automatic checks respect the highest explicitly skipped version even
+    // when that release is no longer in the API response.
+    final floor = skipped != null && _newerTag(skipped) ? skipped : 'v$version';
+    final tagCounts = <String, int>{};
+    String? bestTag;
+    String? bestUrl;
+    var bestAmbiguous = false;
     for (final release in releases) {
-      if (release is! Map ||
-          release['draft'] != false ||
-          release['prerelease'] != false) {
-        continue;
-      }
+      if (release is! Map) continue;
       final tag = release['tag_name'];
-      final assets = release['assets'];
       if (tag is! String ||
-          !_stable.hasMatch(tag) ||
-          assets is! List ||
-          _compare(tag, best?.tag ?? 'v$version') <= 0) {
+          !_stableTag(tag) ||
+          _compare(tag, floor) <= 0) {
         continue;
       }
+      tagCounts.update(tag, (count) => count + 1, ifAbsent: () => 1);
+      final assets = release['assets'];
+      if (release['draft'] != false ||
+          release['prerelease'] != false ||
+          assets is! List) {
+        continue;
+      }
+      String? candidate;
+      var apkCount = 0;
       for (final asset in assets.whereType<Map>()) {
         final name = asset['name'];
-        if (name is! String || !RegExp(r'^[\w.+-]+\.apk$').hasMatch(name)) {
-          continue;
-        }
-        final url =
-            'https://github.com/$repository/releases/download/$tag/$name';
-        if (asset['browser_download_url'] == url) {
-          best = (tag: tag, url: url);
-          break;
-        }
+        if (name is! String || !_advertisesApk(name)) continue;
+        // Even a malformed second APK makes this release ambiguous.
+        apkCount++;
+        if (!_safeApkName(name)) continue;
+        final url = _assetUrl(tag, name);
+        if (asset['browser_download_url'] == url) candidate = url;
+      }
+      if (candidate == null) continue;
+      if (bestTag == null || _compare(tag, bestTag) > 0) {
+        bestTag = tag;
+        bestUrl = candidate;
+        bestAmbiguous = apkCount != 1;
       }
     }
-    return best?.tag == skipped ? null : best;
+    // Do not choose a first APK or fall back to an older version when the
+    // highest eligible release has ambiguous identity or APK selection.
+    if (bestTag == null ||
+        bestUrl == null ||
+        bestAmbiguous ||
+        tagCounts[bestTag] != 1) {
+      return null;
+    }
+    return (tag: bestTag, url: bestUrl);
   }
 
   static Future<({String tag, String url})?> check({
@@ -83,8 +132,53 @@ class GitHubUpdateService {
     }
   }
 
-  static Future<void> skip(String tag) =>
-      _platform.invokeMethod<void>('skip', tag);
-  static Future<void> browse(String url) =>
-      _platform.invokeMethod<void>('browse', url);
+  static Future<void> skip(String tag) async {
+    if (!enabled) return;
+    if (!_newerTag(tag)) {
+      throw const FormatException('Invalid update release tag');
+    }
+    // Serialize local skip writes in this isolate. A manual check may show
+    // an older-than-skipped release, but skipping it must not lower the floor.
+    if (_pendingSkips >= _maxPendingSkips) {
+      throw StateError('Too many pending update skip requests');
+    }
+    _pendingSkips++;
+    final operation = _skipTail.then<void>((_) async {
+      final previous = await _platform.invokeMethod<String>('skipped');
+      if (previous != null &&
+          _newerTag(previous) &&
+          _compare(tag, previous) <= 0) {
+        return;
+      }
+      await _platform.invokeMethod<void>('skip', tag);
+    });
+    _skipTail = operation.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stack) {},
+    );
+    try {
+      await operation;
+    } finally {
+      _pendingSkips--;
+    }
+  }
+
+  static Future<void> browse(String url) async {
+    if (!enabled) return;
+    // This is a browser handoff, not a download, signature or APK verifier.
+    // Admit only the raw canonical same-repository release asset URL.
+    if (url.length >
+            _downloadPrefix.length + _maxTagLength + 1 + _maxAssetNameLength ||
+        !url.startsWith(_downloadPrefix)) {
+      throw const FormatException('Invalid update asset URL');
+    }
+    final parts = url.substring(_downloadPrefix.length).split('/');
+    if (parts.length != 2 ||
+        !_newerTag(parts[0]) ||
+        !_safeApkName(parts[1]) ||
+        _assetUrl(parts[0], parts[1]) != url) {
+      throw const FormatException('Invalid update asset URL');
+    }
+    await _platform.invokeMethod<void>('browse', url);
+  }
 }
