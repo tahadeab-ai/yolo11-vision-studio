@@ -7,7 +7,7 @@
 [![UI: Flutter](https://img.shields.io/badge/UI-Flutter-02569B.svg)](mobile_app/)
 [![GitHub Release](https://img.shields.io/github/v/release/tahadeab-ai/yolo11-vision-studio?logo=github)](https://github.com/tahadeab-ai/yolo11-vision-studio/releases/latest)
 
-**YOLO11 NCNN Edge AI Studio** is an Android computer vision app with a Flutter interface and a native camera and inference pipeline based on [nihui/ncnn-android-yolo11](https://github.com/nihui/ncnn-android-yolo11) and [NCNN](https://github.com/Tencent/ncnn).
+**YOLO11 NCNN Edge AI Studio** is an Android computer vision app with a Flutter interface and a packaged native camera and inference pipeline. [nihui/ncnn-android-yolo11](https://github.com/nihui/ncnn-android-yolo11) and [NCNN](https://github.com/Tencent/ncnn) are project references; the exact source-to-binary association of the bundled native engine is unresolved. See the [native and asset provenance inventory](docs/native_asset_provenance.md).
 
 **Latest published release: v2.1.0** — [Download ARM64 APK](https://github.com/tahadeab-ai/yolo11-vision-studio/releases/download/v2.1.0/YOLO-NCNN-Detector-arm64-v8a.apk) · [SHA-256 checksum](https://github.com/tahadeab-ai/yolo11-vision-studio/releases/download/v2.1.0/YOLO-NCNN-Detector-arm64-v8a.apk.sha256) · [Release notes](https://github.com/tahadeab-ai/yolo11-vision-studio/releases/tag/v2.1.0)
 
@@ -24,6 +24,8 @@ The [actual Flutter widget qualification](https://github.com/tahadeab-ai/yolo11-
 These are **earlier development widget captures**, not screenshots of the published v2.1.0 APK or a physical Android device. The normal viewport is 800 × 600; the compact viewport is 320 × 568 at **200% text scale**, with English LTR and Arabic RTL plus light and dark themes. No camera feed, native inference, model accuracy, GPU/CPU performance, actual download or device acceptance is demonstrated. Later source changes added a conditional retained-download storage refusal, which these images do not show. The [later synthetic qualification](https://github.com/tahadeab-ai/yolo11-vision-studio/actions/runs/53259782464) passed 28 named tests plus five hidden test-runner cases in each updater flavor; it did not capture new screenshots.
 
 The current development source adds bounded admission for missing-model downloads when interrupted staging entries accumulate. It refuses additional attempts rather than automatically deleting retained entries; verified cached pairs remain usable. This is not an atomic quota across processes or a disk-reclamation feature. The [merged-source Android build](https://github.com/tahadeab-ai/yolo11-vision-studio/actions/runs/53261199308) passed static analysis and an ARM64 APK build at `bf8595bb`; the signing-verification, artifact-upload and release-publication steps were skipped. The separate [Security check](https://github.com/tahadeab-ai/yolo11-vision-studio/actions/runs/53261199258) passed Gitleaks. Neither run establishes newly released APK, real native camera/inference, performance, or physical-device acceptance.
+
+At development revision [`dd804233`](https://github.com/tahadeab-ai/yolo11-vision-studio/tree/dd804233e52ae1fc9aace66e9fe79ed2e9c51480), the [ordinary Android CI](https://github.com/tahadeab-ai/yolo11-vision-studio/actions/runs/53302103890) passed analysis, 49 Flutter tests with the GitHub updater enabled and 49 with it disabled, and an internal ARM64 APK build. Signature verification, APK artifact upload and release publication were skipped; the [Security check](https://github.com/tahadeab-ai/yolo11-vision-studio/actions/runs/53302103867) passed. The [bounded catalog qualification](https://github.com/tahadeab-ai/yolo11-vision-studio/actions/runs/53300342200) independently passed 17 named synthetic updater tests and one hidden loading case in each flavor, without live HTTP. These checks do not change the published APK or establish physical-device, native inference or model accuracy acceptance.
 
 | Model-required cockpit | Task configuration |
 | :---: | :---: |
@@ -123,7 +125,7 @@ The **Media Studio Lab** enables offline testing of still photographs (camera sn
 
 ```cpp
 // Native window pointer validation at offset 0x78 (win != nullptr)
-// prevents crashes when SurfaceView is undergoing lifecycle reconstruction
+// tests an expected native window field; not a crash-safety guarantee
 if (!is_surface_window_ready(g_camera_ptr)) {
     return JNI_FALSE;
 }
@@ -132,8 +134,8 @@ if (!is_surface_window_ready(g_camera_ptr)) {
 s_on_image(g_camera_ptr, nv21_bytes, width, height);
 ```
 
-### Crash Protection & Lifecycle Synchronization
-- **JNI window lifecycle guard**: Avoids passing a null output window during surface teardown.
+### Source-level lifecycle guards
+- **JNI window lifecycle guard**: Checks for a null output window during surface teardown. The bridge uses a private native layout offset; runtime compatibility and crash safety are not established.
 - **Mutex Synchronization**: All native JNI invocations (`loadModel`, `openCamera`, `closeCamera`, `setOutputWindow`, `feedBitmap`) are guarded by `nativeLock`.
 - **Surface Readiness Guard**: Operations verify `@Volatile isSurfaceReady` and `surface.isValid` before frame dispatch.
 
@@ -227,7 +229,7 @@ Download [v2.1.0 arm64-v8a APK](https://github.com/tahadeab-ai/yolo11-vision-stu
 
 ### Local Build from Source
 
-The Android release workflow uses Java 17 and Flutter 3.38.3. Install Android SDK Platform 36 and NDK 28.2.13676358, as specified by the [app's Gradle configuration](mobile_app/android/app/build.gradle.kts).
+The Android release workflow uses Java 17 and Flutter 3.38.3. Install Android SDK Platform 36 and NDK 28.2.13676358, as specified by the [app's Gradle configuration](mobile_app/android/app/build.gradle.kts). The current APK build packages existing ARM64 native libraries; it does not rebuild or prove corresponding source for both libraries. Before another public binary release, see the [native and asset provenance inventory](docs/native_asset_provenance.md) for unresolved binary, sample and font evidence. An APK build alone does not clear these requirements.
 
 Select Download on first use. Each task downloads a YOLO11n parameter and weight pair (about 5–6 MB) from Hugging Face using the pinned [registry entry](mobile_app/assets/registry.json). The app verifies size and SHA-256 before loading and rechecks private cached files offline. CPU and system Vulkan are supported. For F-Droid builds append `--dart-define=ENABLE_GITHUB_UPDATER=false` to the build command.
 
