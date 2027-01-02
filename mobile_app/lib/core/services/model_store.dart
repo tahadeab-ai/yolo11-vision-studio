@@ -95,7 +95,14 @@ class ModelDownloadPolicy {
   }
 }
 
+/// A missing artifact cannot safely receive another scratch directory.
+class ModelScratchAdmissionException implements Exception {
+  const ModelScratchAdmissionException();
+}
+
 class ModelStore {
+  static const maxRetainedScratchEntries = 4;
+  static const maxScannedTaskEntries = 128;
   static const channel = MethodChannel('com.taha.yoloncnn/storage');
   static bool _preparing = false;
 
@@ -126,6 +133,38 @@ class ModelStore {
     if (type != FileSystemEntityType.file &&
         type != FileSystemEntityType.notFound) {
       throw const FileSystemException('Invalid model cache destination');
+    }
+  }
+
+  /// Limit repeated interrupted staging allocations without claiming that an
+  /// existing directory is retired. This is an isolate-local admission
+  /// check, not an atomic process-wide quota or a cleanup routine.
+  static Future<void> _requireScratchCapacity(Directory taskDir) async {
+    try {
+      if (await FileSystemEntity.type(taskDir.path, followLinks: false) !=
+          FileSystemEntityType.directory) {
+        throw const ModelScratchAdmissionException();
+      }
+      var scanned = 0;
+      var retained = 0;
+      await for (final entry in taskDir.list(followLinks: false)) {
+        if (++scanned > maxScannedTaskEntries) {
+          throw const ModelScratchAdmissionException();
+        }
+        final name = entry.path.split(Platform.pathSeparator).last;
+        // Count every direct prefix entry, regardless of type or ownership.
+        // Never open, traverse, acquire, or delete anything found here.
+        if (name.startsWith('.download-') &&
+            ++retained >= maxRetainedScratchEntries) {
+          throw const ModelScratchAdmissionException();
+        }
+      }
+      if (await FileSystemEntity.type(taskDir.path, followLinks: false) !=
+          FileSystemEntityType.directory) {
+        throw const ModelScratchAdmissionException();
+      }
+    } on FileSystemException {
+      throw const ModelScratchAdmissionException();
     }
   }
 
@@ -274,6 +313,7 @@ class ModelStore {
         await _checkDestination(file);
         if (!await valid(file, artifact)) {
           if (!download) return false;
+          await _requireScratchCapacity(taskDir);
           // Unique scratch directory beside the task's private asset dir.
           // Never adopt, truncate or delete a pre-existing .part path.
           final scratch = await taskDir.createTemp('.download-');

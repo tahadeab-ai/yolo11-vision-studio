@@ -137,7 +137,11 @@ class _CockpitScreenState extends State<CockpitScreen>
       if (mounted) {
         setState(() {
           _ready = false;
-          _failure = e is FormatException
+          _failure = e is ModelScratchAdmissionException
+              ? (_isArabic
+                    ? 'تعذر تجهيز مساحة التنزيلات المتوقفة بأمان. اختر نموذجًا مثبتًا أو تواصل مع الدعم لاستعادة المساحة دون مسح بيانات التطبيق.'
+                    : 'Interrupted download storage cannot be admitted safely. Choose an installed model or contact support to recover space without clearing app data.')
+              : e is FormatException
               ? (_isArabic
                     ? 'تعذر التحقق من ملفات النموذج'
                     : 'Model files could not be verified.')

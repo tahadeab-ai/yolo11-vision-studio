@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:object_detector/core/services/model_store.dart';
 import 'package:object_detector/core/services/nihui_native_controller.dart';
@@ -152,6 +153,40 @@ void main() {
 
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  // Synthetic catalog keeps the exact canonical URLs and task names, but
+  // test-only bytes are small and never fetched from the real network.
+  void syntheticRegistry() {
+    const asset = 'assets/registry.json';
+    final registry = jsonDecode(File(asset).readAsStringSync()) as Map;
+    for (final entry in (registry['artifacts'] as List).cast<Map>()) {
+      entry['size_bytes'] = 3;
+      entry['sha256'] =
+          'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+    }
+    rootBundle.evict(asset);
+    messenger.setMockMessageHandler('flutter/assets', (message) async {
+      expect(message, isNotNull);
+      final request = message!;
+      expect(
+        utf8.decode(
+          request.buffer.asUint8List(
+            request.offsetInBytes,
+            request.lengthInBytes,
+          ),
+        ),
+        asset,
+      );
+      final payload = utf8.encode(jsonEncode(registry));
+      final reply = ByteData(payload.length);
+      reply.buffer.asUint8List().setAll(0, payload);
+      return reply;
+    });
+    addTearDown(() {
+      messenger.setMockMessageHandler('flutter/assets', null);
+      rootBundle.evict(asset);
+    });
+  }
+
   test(
     'invalid storage response and concurrent preparation never mount or fetch',
     () async {
@@ -332,6 +367,254 @@ void main() {
       ['${root.path}/0/assets'],
     );
   });
+
+  test(
+    'retained scratch cap counts types without touching prior stages',
+    () async {
+      final root = await Directory.systemTemp.createTemp();
+      addTearDown(() => root.delete(recursive: true));
+      final task = await Directory('${root.path}/0').create();
+      final old = await Directory('${task.path}/.download-old').create();
+      final part = await File('${old.path}/artifact.part').writeAsString('old');
+      final active = await Directory('${task.path}/.download-active').create();
+      final activePart = await File(
+        '${active.path}/artifact.part',
+      ).writeAsString('active');
+      final wrongType = await File(
+        '${task.path}/.download-file',
+      ).writeAsString('foreign');
+      final target = await Directory('${root.path}/target').create();
+      final targetPart = await File(
+        '${target.path}/artifact.part',
+      ).writeAsString('target');
+      final link = await Link(
+        '${task.path}/.download-link',
+      ).create(target.path);
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(ModelStore.channel, (call) async {
+        calls.add(call.method);
+        return root.path;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(ModelStore.channel, null),
+      );
+      var http = 0;
+      Future<bool> prepare(bool download) => HttpOverrides.runZoned(
+        () => ModelStore.prepare(
+          NihuiTask.coco,
+          download: download,
+          progress: (_) {},
+        ),
+        createHttpClient: (_) {
+          http++;
+          throw StateError('Unexpected HTTP');
+        },
+      );
+      expect(await prepare(false), isFalse);
+      await expectLater(
+        prepare(true),
+        throwsA(isA<ModelScratchAdmissionException>()),
+      );
+      expect(http, 0);
+      expect(calls, ['directory', 'directory']);
+      expect(await part.readAsString(), 'old');
+      expect(await activePart.readAsString(), 'active');
+      expect(await wrongType.readAsString(), 'foreign');
+      expect(await link.target(), target.path);
+      expect(await targetPart.readAsString(), 'target');
+      expect(
+        (await task.list(followLinks: false).toList())
+            .map((entry) => entry.path)
+            .toSet(),
+        {
+          old.path,
+          active.path,
+          wrongType.path,
+          link.path,
+          '${task.path}/assets',
+        },
+      );
+    },
+  );
+
+  test(
+    'below scratch cap retries retire only own stage and install verified pair',
+    () async {
+      syntheticRegistry();
+      final root = await Directory.systemTemp.createTemp();
+      addTearDown(() => root.delete(recursive: true));
+      final task = await Directory('${root.path}/0').create();
+      final oldEntries = <String>{};
+      final oldParts = <File>[];
+      for (var i = 0; i < ModelStore.maxRetainedScratchEntries - 1; i++) {
+        final old = await Directory('${task.path}/.download-old-$i').create();
+        oldEntries.add(old.path);
+        oldParts.add(
+          await File('${old.path}/artifact.part').writeAsString('old-$i'),
+        );
+      }
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(ModelStore.channel, (call) async {
+        calls.add(call.method);
+        if (call.method == 'directory') return root.path;
+        if (call.method == 'mount') {
+          expect(call.arguments, NihuiTask.coco.id);
+          return null;
+        }
+        throw StateError('Unexpected native call');
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(ModelStore.channel, null),
+      );
+      final assets = '${task.path}/assets';
+      Future<void> unchangedOld() async {
+        for (var i = 0; i < oldParts.length; i++) {
+          expect(await oldParts[i].readAsString(), 'old-$i');
+        }
+        expect(
+          (await task.list(followLinks: false).toList())
+              .map((entry) => entry.path)
+              .toSet(),
+          {...oldEntries, assets},
+        );
+      }
+
+      for (var i = 0; i < 2; i++) {
+        final client = _Client(_Response(200, body: [1, 2]));
+        await expectLater(
+          HttpOverrides.runZoned(
+            () => ModelStore.prepare(
+              NihuiTask.coco,
+              download: true,
+              progress: (_) {},
+            ),
+            createHttpClient: (_) => client,
+          ),
+          throwsFormatException,
+        );
+        expect(client.closed, isTrue);
+        expect(client.requests.length, 1);
+        expect(await File('$assets/yolo11n.ncnn.bin').exists(), isFalse);
+        await unchangedOld();
+      }
+      final clients = [
+        _Client(_Response(200, body: utf8.encode('abc'))),
+        _Client(_Response(200, body: utf8.encode('abc'))),
+      ];
+      var next = 0;
+      expect(
+        await HttpOverrides.runZoned(
+          () => ModelStore.prepare(
+            NihuiTask.coco,
+            download: true,
+            progress: (_) {},
+          ),
+          createHttpClient: (_) => clients[next++],
+        ),
+        isTrue,
+      );
+      expect(next, 2);
+      expect(
+        clients.every((client) => client.closed && client.requests.length == 1),
+        isTrue,
+      );
+      expect(await File('$assets/yolo11n.ncnn.bin').readAsString(), 'abc');
+      expect(await File('$assets/yolo11n.ncnn.param').readAsString(), 'abc');
+      expect(calls, ['directory', 'directory', 'directory', 'mount']);
+      await unchangedOld();
+    },
+  );
+
+  test('verified cached pair mounts despite retained scratch cap', () async {
+    syntheticRegistry();
+    final root = await Directory.systemTemp.createTemp();
+    addTearDown(() => root.delete(recursive: true));
+    final task = await Directory('${root.path}/0').create();
+    final assets = await Directory('${task.path}/assets').create();
+    await File('${assets.path}/yolo11n.ncnn.bin').writeAsString('abc');
+    await File('${assets.path}/yolo11n.ncnn.param').writeAsString('abc');
+    final retained = <File>[];
+    for (var i = 0; i < ModelStore.maxRetainedScratchEntries; i++) {
+      final old = await Directory('${task.path}/.download-old-$i').create();
+      retained.add(
+        await File('${old.path}/artifact.part').writeAsString('old-$i'),
+      );
+    }
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(ModelStore.channel, (call) async {
+      calls.add(call.method);
+      if (call.method == 'directory') return root.path;
+      if (call.method == 'mount') {
+        expect(call.arguments, NihuiTask.coco.id);
+        return null;
+      }
+      throw StateError('Unexpected native call');
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(ModelStore.channel, null),
+    );
+    for (final download in [false, true]) {
+      expect(
+        await HttpOverrides.runZoned(
+          () => ModelStore.prepare(
+            NihuiTask.coco,
+            download: download,
+            progress: (_) {},
+          ),
+          createHttpClient: (_) => throw StateError('Unexpected HTTP'),
+        ),
+        isTrue,
+      );
+    }
+    expect(calls, ['directory', 'mount', 'directory', 'mount']);
+    for (var i = 0; i < retained.length; i++) {
+      expect(await retained[i].readAsString(), 'old-$i');
+    }
+  });
+
+  test(
+    'bounded direct scan refuses missing download without deleting entries',
+    () async {
+      final root = await Directory.systemTemp.createTemp();
+      addTearDown(() => root.delete(recursive: true));
+      final task = await Directory('${root.path}/0').create();
+      for (var i = 0; i <= ModelStore.maxScannedTaskEntries; i++) {
+        await File('${task.path}/foreign-$i').writeAsString('foreign');
+      }
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(ModelStore.channel, (call) async {
+        calls.add(call.method);
+        return root.path;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(ModelStore.channel, null),
+      );
+      await expectLater(
+        HttpOverrides.runZoned(
+          () => ModelStore.prepare(
+            NihuiTask.coco,
+            download: true,
+            progress: (_) {},
+          ),
+          createHttpClient: (_) => throw StateError('Unexpected HTTP'),
+        ),
+        throwsA(isA<ModelScratchAdmissionException>()),
+      );
+      expect(calls, ['directory']);
+      final entries = await task.list(followLinks: false).toList();
+      expect(entries.length, ModelStore.maxScannedTaskEntries + 2);
+      expect(await File('${task.path}/foreign-0').readAsString(), 'foreign');
+      expect(
+        entries.any(
+          (entry) => entry.path
+              .split(Platform.pathSeparator)
+              .last
+              .startsWith('.download-'),
+        ),
+        isFalse,
+      );
+    },
+  );
 }
 
 // Test-only in-memory HTTP responses: never creates a real socket.
