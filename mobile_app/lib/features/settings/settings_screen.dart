@@ -76,43 +76,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final ar = widget.ar;
-    return Scaffold(
-      appBar: AppBar(title: Text(ar ? 'حول التطبيق' : 'About & settings')),
-      body: ListView(
-        children: [
-          const ListTile(
-            leading: Icon(Icons.center_focus_strong),
-            title: Text('YOLO NCNN Detector'),
-            subtitle: Text('v${GitHubUpdateService.version} • AGPL-3.0'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.verified_user_outlined),
-            title: Text(ar ? 'خصوصية الوسائط' : 'Media privacy'),
-            subtitle: Text(
-              ar
-                  ? 'تُعالج الصور والفيديو على جهازك. يتم التحقق من النماذج باستخدام SHA-256.'
-                  : 'Photos and videos stay on this device. Models are verified with SHA-256 before use.',
+    return Directionality(
+      textDirection: ar ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
+        appBar: AppBar(title: Text(ar ? 'حول التطبيق' : 'About & settings')),
+        body: ListView(
+          children: [
+            const ListTile(
+              leading: Icon(Icons.center_focus_strong),
+              title: Text('YOLO NCNN Detector'),
+              subtitle: Text('v${GitHubUpdateService.version} • AGPL-3.0'),
             ),
-          ),
-          if (GitHubUpdateService.enabled)
             ListTile(
-              leading: checking
-                  ? const SizedBox.square(
-                      dimension: 22,
-                      child: CircularProgressIndicator(),
-                    )
-                  : const Icon(Icons.system_update),
-              title: Text(ar ? 'التحقق من التحديثات' : 'Check for Updates'),
-              subtitle: const Text('GitHub Releases'),
-              onTap: checking
-                  ? null
-                  : () async {
-                      setState(() => checking = true);
-                      await checkUpdates(context, ar, manual: true);
-                      if (mounted) setState(() => checking = false);
-                    },
+              leading: const Icon(Icons.verified_user_outlined),
+              title: Text(ar ? 'خصوصية الوسائط' : 'Media privacy'),
+              subtitle: Text(
+                ar
+                    ? 'تُعالج الصور والفيديو على جهازك. يتم التحقق من النماذج باستخدام SHA-256.'
+                    : 'Photos and videos stay on this device. Models are verified with SHA-256 before use.',
+              ),
             ),
-        ],
+            if (GitHubUpdateService.enabled)
+              ListTile(
+                leading: checking
+                    ? const SizedBox.square(
+                        dimension: 22,
+                        child: CircularProgressIndicator(),
+                      )
+                    : const Icon(Icons.system_update),
+                title: Text(ar ? 'التحقق من التحديثات' : 'Check for Updates'),
+                subtitle: const Text('GitHub Releases'),
+                onTap: checking
+                    ? null
+                    : () async {
+                        setState(() => checking = true);
+                        await checkUpdates(context, ar, manual: true);
+                        if (mounted) setState(() => checking = false);
+                      },
+              ),
+          ],
+        ),
       ),
     );
   }

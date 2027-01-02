@@ -115,7 +115,11 @@ class _CockpitScreenState extends State<CockpitScreen>
           if (mounted) setState(() => _progress = value);
         },
       );
-      if (!mounted || !available) return;
+      if (!mounted) return;
+      if (!available) {
+        setState(() => _ready = false);
+        return;
+      }
       final loaded = await NihuiNativeController.reloadModel(
         taskId: _selectedTask.id,
         modelId: _selectedModel.id,
@@ -133,10 +137,14 @@ class _CockpitScreenState extends State<CockpitScreen>
       if (mounted) {
         setState(() {
           _ready = false;
-          _failure = e is FormatException
+          _failure = e is ModelScratchAdmissionException
               ? (_isArabic
-                    ? 'فشل التحقق من SHA-256'
-                    : 'Model verification failed (SHA-256).')
+                    ? 'تعذر تجهيز مساحة التنزيلات المتوقفة بأمان. اختر نموذجًا مثبتًا أو تواصل مع الدعم لاستعادة المساحة دون مسح بيانات التطبيق.'
+                    : 'Interrupted download storage cannot be admitted safely. Choose an installed model or contact support to recover space without clearing app data.')
+              : e is FormatException
+              ? (_isArabic
+                    ? 'تعذر التحقق من ملفات النموذج'
+                    : 'Model files could not be verified.')
               : (_isArabic
                     ? 'تعذر تحميل النموذج. تحقق من الاتصال والمساحة المتاحة.'
                     : 'Could not load the model. Check your connection and free space.');
@@ -173,54 +181,89 @@ class _CockpitScreenState extends State<CockpitScreen>
 
   Widget _modelPrompt() {
     final ar = _isArabic;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          children: [
-            Icon(
-              _failure == null
-                  ? Icons.cloud_download_outlined
-                  : Icons.error_outline,
-              size: 48,
-              color: Theme.of(context).colorScheme.primary,
+        padding: const EdgeInsets.all(20),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Card(
+            elevation: 0,
+            color: colors.surfaceContainerLow,
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Icon(
+                      _failure == null
+                          ? Icons.inventory_2_outlined
+                          : Icons.error_outline,
+                      size: 36,
+                      color: _failure == null ? colors.primary : colors.error,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    _isLoadingModel
+                        ? (ar ? 'جارٍ تجهيز النموذج' : 'Preparing model')
+                        : _failure != null
+                        ? (ar ? 'تعذر تجهيز النموذج' : 'Model unavailable')
+                        : (ar
+                              ? 'ملفات النموذج مطلوبة'
+                              : 'Model files required'),
+                    style: theme.textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'YOLO11n • ${ar ? _selectedTask.labelAr : _selectedTask.labelEn}',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 16),
+                  if (_isLoadingModel) ...[
+                    LinearProgressIndicator(value: _progress),
+                    const SizedBox(height: 12),
+                    Text(
+                      _progress != null
+                          ? '${(_progress! * 100).round()}%'
+                          : (ar
+                                ? 'جارٍ التحقق من الملفات وتحميل المحرك'
+                                : 'Checking files and loading the engine…'),
+                    ),
+                  ] else ...[
+                    Text(
+                      _failure ??
+                          (ar
+                              ? 'نزّل ملفات المهمة المحددة من Hugging Face. يتم التحقق من سلامتها قبل تحميلها محليًا.'
+                              : 'Download files for the selected task from Hugging Face. Their integrity is checked before loading locally.'),
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 20),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                      ),
+                      onPressed: () => _prepare(download: true),
+                      icon: const Icon(Icons.download),
+                      label: Text(
+                        _failure != null
+                            ? (ar ? 'إعادة المحاولة' : 'Retry')
+                            : (ar ? 'تنزيل النموذج' : 'Download model'),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
-            const SizedBox(height: 16),
-            Text(
-              'YOLO11n • ${ar ? _selectedTask.labelAr : _selectedTask.labelEn}',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 12),
-            if (_isLoadingModel) ...[
-              LinearProgressIndicator(value: _progress),
-              const SizedBox(height: 12),
-              Text(
-                _progress != null
-                    ? '${(_progress! * 100).round()}%'
-                    : (ar
-                          ? 'جارٍ التحقق من SHA-256 وتحميل النموذج'
-                          : 'Checking SHA-256 and loading model…'),
-              ),
-            ] else ...[
-              Text(
-                _failure ??
-                    (ar
-                        ? 'تنزيل من Hugging Face (حوالي ٦ ميغابايت) والتحقق من SHA-256 للاستخدام دون اتصال.'
-                        : 'Download about 6 MB from Hugging Face. After SHA-256 verification this task works offline.'),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 18),
-              FilledButton.icon(
-                onPressed: () => _prepare(download: true),
-                icon: const Icon(Icons.download),
-                label: Text(
-                  _failure != null
-                      ? (ar ? 'إعادة المحاولة' : 'Retry')
-                      : (ar ? 'تنزيل النموذج' : 'Download model'),
-                ),
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );
@@ -287,136 +330,145 @@ class _CockpitScreenState extends State<CockpitScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 48,
-        title: Text(
-          _ready ? 'YOLO11n  •  SHA-256 ✓' : 'YOLO NCNN',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        actions: [
-          IconButton(
-            onPressed: _settings,
-            tooltip: _isArabic ? 'الإعدادات' : 'Settings',
-            icon: const Icon(Icons.settings_outlined),
+    return Directionality(
+      textDirection: _isArabic ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            _isArabic ? 'استوديو الرؤية' : 'Vision Studio',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleLarge,
           ),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            // ==========================================
-            // ZONE 1: TOP CONTROL HEADER (Fixed Height)
-            // ==========================================
-            _buildTopControlHeader(),
+          actions: [
+            IconButton(
+              onPressed: _onToggleLanguage,
+              tooltip: _isArabic ? 'English' : 'العربية',
+              icon: const Icon(Icons.language_rounded),
+            ),
+            IconButton(
+              onPressed: _settings,
+              tooltip: _isArabic ? 'الإعدادات' : 'Settings',
+              icon: const Icon(Icons.settings_outlined),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: Column(
+            children: [
+              // ==========================================
+              // ZONE 1: TOP CONTROL HEADER (Fixed Height)
+              // ==========================================
+              _buildTopControlHeader(),
 
-            // ==========================================
-            // ZONE 2: CENTER 3:4 VIEWPORT CARD (Expanded)
-            // ==========================================
-            if (!_ready)
-              Expanded(child: _modelPrompt())
-            else
-              Expanded(
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    child: AspectRatio(
-                      aspectRatio: 3.0 / 4.0,
-                      child: Container(
-                        clipBehavior: Clip.antiAlias,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF0A0C10),
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: AppTokens.hairline.withValues(alpha: 0.7),
-                            width: 1.5,
-                          ),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Colors.black87,
-                              blurRadius: 12,
-                              offset: Offset(0, 4),
+              // ==========================================
+              // ZONE 2: CENTER 3:4 VIEWPORT CARD (Expanded)
+              // ==========================================
+              if (!_ready)
+                Expanded(child: _modelPrompt())
+              else
+                Expanded(
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      child: AspectRatio(
+                        aspectRatio: 3.0 / 4.0,
+                        child: Container(
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0A0C10),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: AppTokens.hairline.withValues(alpha: 0.7),
+                              width: 1.5,
                             ),
-                          ],
-                        ),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            // Native SurfaceView platform view
-                            if (_hasPermission || _isMediaStudio)
-                              const AndroidView(
-                                viewType: 'nihui_camera_surface',
-                                creationParamsCodec: StandardMessageCodec(),
-                              )
-                            else if (_isCheckingPermission)
-                              _buildLoadingView()
-                            else
-                              SingleChildScrollView(
-                                child: _buildPermissionPromptView(),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Colors.black87,
+                                blurRadius: 12,
+                                offset: Offset(0, 4),
                               ),
+                            ],
+                          ),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              // Native SurfaceView platform view
+                              if (_hasPermission || _isMediaStudio)
+                                const AndroidView(
+                                  viewType: 'nihui_camera_surface',
+                                  creationParamsCodec: StandardMessageCodec(),
+                                )
+                              else if (_isCheckingPermission)
+                                _buildLoadingView()
+                              else
+                                SingleChildScrollView(
+                                  child: _buildPermissionPromptView(),
+                                ),
 
-                            // Model Loading Indicator
-                            if (_isLoadingModel) _buildModelLoadingOverlay(),
+                              // Model Loading Indicator
+                              if (_isLoadingModel) _buildModelLoadingOverlay(),
 
-                            // Active Media Mode Badge
-                            if (_isMediaStudio)
-                              Positioned(
-                                top: 8,
-                                left: 8,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black87.withValues(
-                                      alpha: 0.8,
+                              // Active Media Mode Badge
+                              if (_isMediaStudio)
+                                Positioned(
+                                  top: 8,
+                                  left: 8,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
                                     ),
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(
-                                      color: AppTokens.accent.withValues(
-                                        alpha: 0.6,
+                                    decoration: BoxDecoration(
+                                      color: Colors.black87.withValues(
+                                        alpha: 0.8,
                                       ),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(
-                                        Icons.photo_library_rounded,
-                                        size: 12,
-                                        color: AppTokens.accent,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        _activeMediaName,
-                                        style: const TextStyle(
-                                          fontFamily: AppTokens.fontMono,
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
-                                          color: AppTokens.accent,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: AppTokens.accent.withValues(
+                                          alpha: 0.6,
                                         ),
                                       ),
-                                    ],
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                          Icons.photo_library_rounded,
+                                          size: 12,
+                                          color: AppTokens.accent,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          _activeMediaName,
+                                          style: const TextStyle(
+                                            fontFamily: AppTokens.fontMono,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.bold,
+                                            color: AppTokens.accent,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
 
-            // ==========================================
-            // ZONE 3: BOTTOM STUDIO BAR (Fixed Height)
-            // ==========================================
-            if (_ready) _buildBottomStudioBar(),
-          ],
+              // ==========================================
+              // ZONE 3: BOTTOM STUDIO BAR (Fixed Height)
+              // ==========================================
+              if (_ready) _buildBottomStudioBar(),
+            ],
+          ),
         ),
       ),
     );
@@ -426,240 +478,171 @@ class _CockpitScreenState extends State<CockpitScreen>
   // ZONE 1: TOP CONTROL HEADER
   // -------------------------------------------------------------
   Widget _buildTopControlHeader() {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Row 1: Model Selector (n-320 default) + Backend Selector
-          Row(
-            children: [
-              // Model Selector Dropdown/Pill
-              Expanded(
-                child: Container(
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainer,
-                    borderRadius: BorderRadius.circular(19),
-                    border: Border.all(color: colors.outlineVariant),
-                  ),
-                  child: PopupMenuButton<NihuiModel>(
-                    tooltip: _isArabic ? 'اختيار النموذج' : 'Select Model',
-                    color: colors.surfaceContainerHigh,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(color: colors.outlineVariant),
-                    ),
-                    initialValue: _selectedModel,
-                    onSelected: _onModelChanged,
-                    itemBuilder: (context) {
-                      return NihuiModel.values.map((model) {
-                        final isSelected = model == _selectedModel;
-                        return PopupMenuItem<NihuiModel>(
-                          value: model,
-                          child: Row(
-                            children: [
-                              Icon(
-                                isSelected
-                                    ? Icons.check_circle_rounded
-                                    : Icons.circle_outlined,
-                                size: 16,
-                                color: isSelected
-                                    ? colors.primary
-                                    : colors.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                model.label,
-                                style: TextStyle(
-                                  fontFamily: AppTokens.fontMono,
-                                  fontSize: 13,
-                                  fontWeight: isSelected
-                                      ? FontWeight.bold
-                                      : FontWeight.normal,
-                                  color: isSelected
-                                      ? colors.primary
-                                      : colors.onSurface,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }).toList();
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.memory_rounded,
-                            size: 16,
-                            color: colors.primary,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            _selectedModel.label,
-                            style: TextStyle(
-                              fontFamily: AppTokens.fontMono,
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: colors.primary,
-                            ),
-                          ),
-                          const Spacer(),
-                          Icon(
-                            Icons.arrow_drop_down_rounded,
-                            size: 20,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-
-              // Backend Selector Segment
-              Container(
-                height: 38,
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainer,
-                  borderRadius: BorderRadius.circular(19),
-                  border: Border.all(color: colors.outlineVariant),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: NihuiBackend.values.map((b) {
-                    final isSelected = b == _selectedBackend;
-                    return GestureDetector(
-                      onTap: () => _onBackendChanged(b),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? colors.primary
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Text(
-                          b.labelEn,
-                          style: TextStyle(
-                            fontFamily: AppTokens.fontMono,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: isSelected
-                                ? colors.onPrimary
-                                : colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-
-          // Row 2: All 5 Task Chips (0: Detection, 1: Segmentation, 2: Pose, 3: Classification, 4: OBB)
-          Container(
-            height: 34,
-            decoration: BoxDecoration(
-              color: colors.surfaceContainer,
-              borderRadius: BorderRadius.circular(17),
-              border: Border.all(color: colors.outlineVariant),
-            ),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: NihuiTask.values.map((task) {
-                  final isSelected = task == _selectedTask;
-                  final label = _isArabic ? task.labelAr : task.labelEn;
-
-                  IconData icon;
-                  switch (task) {
-                    case NihuiTask.coco:
-                      icon = Icons.crop_free_rounded;
-                      break;
-                    case NihuiTask.seg:
-                      icon = Icons.brush_rounded;
-                      break;
-                    case NihuiTask.pose:
-                      icon = Icons.accessibility_new_rounded;
-                      break;
-                    case NihuiTask.cls:
-                      icon = Icons.category_rounded;
-                      break;
-                    case NihuiTask.obb:
-                      icon = Icons.rotate_90_degrees_ccw_rounded;
-                      break;
-                  }
-
-                  return GestureDetector(
-                    onTap: () => _onTaskChanged(task),
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(
-                        horizontal: 2,
-                        vertical: 2,
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? colors.primary.withValues(alpha: 0.25)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: isSelected
-                              ? colors.primary
-                              : Colors.transparent,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            icon,
-                            size: 13,
-                            color: isSelected
-                                ? colors.primary
-                                : colors.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${task.id}: $label',
-                            style: TextStyle(
-                              fontFamily: AppTokens.fontCairo,
-                              fontSize: 11,
-                              fontWeight: isSelected
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              color: isSelected
-                                  ? colors.primary
-                                  : colors.onSurface,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }).toList(),
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final ar = _isArabic;
+    final summary =
+        '${ar ? _selectedTask.labelAr : _selectedTask.labelEn} · ${_selectedModel.label} · ${_selectedBackend.labelEn}';
+    final status = _isLoadingModel
+        ? (ar ? 'جارٍ التجهيز' : 'Preparing')
+        : _ready
+        ? (ar ? 'تم تحميل النموذج' : 'Model loaded')
+        : (ar ? 'لم يتم التحميل' : 'Not loaded');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Align(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: OutlinedButton(
+            key: const ValueKey('vision-configuration'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: colors.onSurface,
+              minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
               ),
             ),
+            onPressed: _isLoadingModel ? null : _chooseConfiguration,
+            child: Row(
+              children: [
+                Icon(
+                  Icons.tune_rounded,
+                  color: colors.onSurfaceVariant,
+                  size: 22,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        ar ? 'إعدادات الرؤية' : 'Vision configuration',
+                        style: theme.textTheme.labelLarge,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(summary, style: theme.textTheme.bodyMedium),
+                      const SizedBox(height: 2),
+                      Text(
+                        status,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                const Icon(Icons.keyboard_arrow_down_rounded, size: 24),
+              ],
+            ),
           ),
-        ],
+        ),
       ),
     );
+  }
+
+  Future<void> _chooseConfiguration() async {
+    if (_isLoadingModel) return;
+    final ar = _isArabic;
+    final choice = await showModalBottomSheet<Object>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        Widget heading(String label) => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Text(label, style: theme.textTheme.titleMedium),
+        );
+        Widget option(
+          Object value,
+          String label,
+          bool selected,
+          IconData icon,
+        ) => ListTile(
+          key: ValueKey('vision-option-$value'),
+          selected: selected,
+          leading: Icon(icon),
+          title: Text(label),
+          trailing: selected ? const Icon(Icons.check_rounded) : null,
+          onTap: () => Navigator.pop(sheetContext, value),
+        );
+        return Directionality(
+          textDirection: ar ? TextDirection.rtl : TextDirection.ltr,
+          child: FractionallySizedBox(
+            heightFactor: 0.85,
+            child: SafeArea(
+              top: false,
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                children: [
+                  heading(ar ? 'إعدادات الرؤية' : 'Vision configuration'),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(
+                      ar
+                          ? 'اختر خيارًا واحدًا لتجهيزه. لن يتم تنزيل الملفات دون موافقتك.'
+                          : 'Choose one setting to prepare. Files are not downloaded without your approval.',
+                    ),
+                  ),
+                  heading(ar ? 'المهمة' : 'Task'),
+                  for (final task in NihuiTask.values)
+                    option(
+                      task,
+                      ar ? task.labelAr : task.labelEn,
+                      task == _selectedTask,
+                      switch (task) {
+                        NihuiTask.coco => Icons.crop_free_rounded,
+                        NihuiTask.seg => Icons.brush_rounded,
+                        NihuiTask.pose => Icons.accessibility_new_rounded,
+                        NihuiTask.cls => Icons.category_rounded,
+                        NihuiTask.obb => Icons.rotate_90_degrees_ccw_rounded,
+                      },
+                    ),
+                  const Divider(),
+                  heading(ar ? 'دقة الإدخال' : 'Input resolution'),
+                  for (final model in NihuiModel.values)
+                    option(
+                      model,
+                      model.label,
+                      model == _selectedModel,
+                      Icons.memory_outlined,
+                    ),
+                  const Divider(),
+                  heading(ar ? 'المعالج المطلوب' : 'Requested backend'),
+                  for (final backend in NihuiBackend.values)
+                    option(
+                      backend,
+                      ar ? backend.labelAr : backend.labelEn,
+                      backend == _selectedBackend,
+                      Icons.developer_board_outlined,
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      ar
+                          ? 'السرعة ودعم GPU يعتمدان على الجهاز.'
+                          : 'Speed and GPU support depend on the device.',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    if (!mounted || _isLoadingModel) return;
+    if (choice is NihuiTask) {
+      _onTaskChanged(choice);
+    } else if (choice is NihuiModel) {
+      _onModelChanged(choice);
+    } else if (choice is NihuiBackend) {
+      _onBackendChanged(choice);
+    }
   }
 
   // -------------------------------------------------------------
@@ -922,31 +905,6 @@ class _CockpitScreenState extends State<CockpitScreen>
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                // Language Toggle
-                IconButton(
-                  tooltip: _isArabic ? 'English' : 'عربي',
-                  icon: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: colors.outlineVariant),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      _isArabic ? 'EN' : 'عربي',
-                      style: TextStyle(
-                        fontFamily: AppTokens.fontCairo,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: colors.primary,
-                      ),
-                    ),
-                  ),
-                  onPressed: _onToggleLanguage,
-                ),
-
                 // Flip Camera (Live) OR Pick Media (Studio)
                 IconButton(
                   tooltip: _isMediaStudio
@@ -977,9 +935,7 @@ class _CockpitScreenState extends State<CockpitScreen>
 
                 // Info Dialog
                 IconButton(
-                  tooltip: _isArabic
-                      ? 'معلومات واختبارات'
-                      : 'Info & Benchmarks',
+                  tooltip: _isArabic ? 'معلومات المحرك' : 'Engine information',
                   icon: Icon(
                     Icons.info_outline_rounded,
                     color: colors.onSurface,
@@ -1142,18 +1098,18 @@ class _CockpitScreenState extends State<CockpitScreen>
                 '${_selectedTask.id}: ${_selectedTask.labelEn}',
               ),
               _infoRow(
-                _isArabic ? 'النموذج النشط:' : 'Active Model:',
+                _isArabic ? 'النموذج المحدد:' : 'Selected model:',
                 _selectedModel.label,
               ),
               _infoRow(
-                _isArabic ? 'المعالج:' : 'Backend:',
+                _isArabic ? 'المعالج المطلوب:' : 'Requested backend:',
                 _selectedBackend.labelEn,
               ),
               const Divider(color: AppTokens.hairline, height: 20),
               Text(
                 _isArabic
-                    ? 'محرك NCNN الأصلي (nihui) متصل مباشرة بـ SurfaceView عبر NdkCamera بنسبة 3:4 مع الحفاظ على الأبعاد الحقيقية بدون أي تشوه أو تقاطع.'
-                    : 'Native nihui NCNN engine connected directly to 3:4 SurfaceView with zero stretch, zero status-bar overlap, and direct photo/video lab.',
+                    ? 'يستخدم التطبيق محرك NCNN عبر SurfaceView. الأداء ودقة العرض يعتمدان على الجهاز والوسائط.'
+                    : 'The app uses the NCNN engine through SurfaceView. Performance and display depend on the device and media.',
                 style: const TextStyle(
                   fontFamily: AppTokens.fontCairo,
                   color: AppTokens.muted,
