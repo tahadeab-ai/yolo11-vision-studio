@@ -1,0 +1,55 @@
+name: YOLO prepared media pure JVM contract (no Android or native)
+on:
+  push:
+    branches: ['qual/yolo-prepared-media-1b60aa04-v1']
+    paths: ['.github/workflows/yolo-prepared-media-pure-jvm.yml']
+permissions:
+  contents: read
+concurrency:
+  group: yolo-prepared-media-pure-jvm-1b60aa04-v1
+  cancel-in-progress: false
+env:
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+jobs:
+  pure-jvm:
+    if: github.event_name == 'push' && github.repository == 'tahadeab-ai/yolo11-vision-studio' && github.ref == 'refs/heads/qual/yolo-prepared-media-1b60aa04-v1' && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713 && github.run_attempt == '1' && github.event.created == true && github.event.deleted == false && github.event.before == '0000000000000000000000000000000000000000'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 8
+    steps:
+      - name: Sparse source checkout only (no native blobs or models)
+        id: checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+          lfs: false
+          submodules: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /mobile_app/android/app/src/main/kotlin/com/taha/yoloncnn/MainActivity.kt
+            /mobile_app/android/app/src/main/kotlin/com/taha/yoloncnn/PreparedMediaAdmission.kt
+            /mobile_app/android/app/src/test/kotlin/com/taha/yoloncnn/PreparedMediaAdmissionContractTest.kt
+            /.github/scripts/yolo_prepared_media_qualification.py
+            /.github/workflows/yolo-prepared-media-pure-jvm.yml
+      - name: Pure Kotlin compiler and exact 31 JVM cases (existing runner only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_NO_LAZY_FETCH=1
+          guard='.github/scripts/yolo_prepared_media_qualification.py'
+          blob=$(git hash-object --no-filters "$guard")
+          test "$blob" = '3c9308e344344059b55e699e95860e62eb6dee1e'
+          /usr/bin/python3 -I -B "$guard"
+      - name: Final independent sparse source guard (also on failed qualification)
+        if: always() && steps.checkout.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_NO_LAZY_FETCH=1
+          guard='.github/scripts/yolo_prepared_media_qualification.py'
+          blob=$(git hash-object --no-filters "$guard")
+          test "$blob" = '3c9308e344344059b55e699e95860e62eb6dee1e'
+          /usr/bin/python3 -I -B "$guard" --final-source-only

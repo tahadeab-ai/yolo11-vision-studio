@@ -174,7 +174,7 @@ class MainActivity : FlutterActivity() {
                         // If in Media Studio with an active photo, re-feed immediately
                         if (isSurfaceReady && isMediaMode && currentMediaBitmap != null && !isVideoPlaying) {
                             try {
-                                yolo11ncnn.feedBitmap(currentMediaBitmap, 0)
+                                feedPreparedMedia(currentMediaBitmap, 0)
                             } catch (t: Throwable) {
                                 Log.e(TAG, "Re-feed media error: ${t.message}")
                             }
@@ -247,8 +247,8 @@ class MainActivity : FlutterActivity() {
                         synchronized(nativeLock) {
                             if (isSurfaceReady) {
                                 try {
-                                    ok = yolo11ncnn.feedBitmap(prepared, 0)
-                                    Log.i(TAG, "feedBitmap succeeded on ready surface: $ok")
+                                    ok = feedPreparedMedia(prepared, 0)
+                                    Log.i(TAG, "Native media feed returned: $ok")
                                 } catch (t: Throwable) {
                                     Log.e(TAG, "feedBitmap native exception: ${t.message}")
                                 }
@@ -310,7 +310,7 @@ class MainActivity : FlutterActivity() {
                                         currentMediaBitmap = prepared
                                         synchronized(nativeLock) {
                                             if (isSurfaceReady && isMediaMode && isVideoPlaying) {
-                                                yolo11ncnn.feedBitmap(prepared, 0)
+                                                feedPreparedMedia(prepared, 0)
                                             }
                                         }
                                     }
@@ -469,6 +469,37 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // All five existing photo/video/re-feed paths reach this seam while
+    // holding nativeLock. Reject unknown metadata before the original JNI
+    // call; its boolean remains a native report, not an inference receipt.
+    private fun feedPreparedMedia(bitmap: Bitmap?, orientation: Int): Boolean {
+        if (!Thread.holdsLock(nativeLock) || bitmap == null || bitmap.isRecycled) {
+            Log.w(TAG, "Media frame rejected before native feed")
+            return false
+        }
+        val expectedNv21 = try {
+            PreparedMediaAdmission.expectedNv21Bytes(
+                width = bitmap.width,
+                height = bitmap.height,
+                rowBytes = bitmap.rowBytes,
+                byteCount = bitmap.byteCount,
+                allocationByteCount = bitmap.allocationByteCount,
+                argb8888 = bitmap.config == Bitmap.Config.ARGB_8888,
+                recycled = bitmap.isRecycled,
+                orientation = orientation,
+            )
+        } catch (_: RuntimeException) {
+            null
+        }
+        if (expectedNv21 == null || bitmap.isRecycled) {
+            Log.w(TAG, "Media frame rejected before native feed")
+            return false
+        }
+        // The native bridge still owns conversion and its ABI/lifetime; the
+        // expected size is arithmetic only, not a verified native buffer.
+        return yolo11ncnn.feedBitmap(bitmap, orientation)
+    }
+
     private fun prepareMediaBitmap(src: Bitmap, targetWidth: Int = 480, targetHeight: Int = 640): Bitmap {
         val result = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
         val canvas = android.graphics.Canvas(result)
@@ -517,8 +548,8 @@ class MainActivity : FlutterActivity() {
                 startCameraSafely()
             } else if (isMediaMode && currentMediaBitmap != null && !isVideoPlaying) {
                 try {
-                    yolo11ncnn.feedBitmap(currentMediaBitmap, 0)
-                    Log.i(TAG, "onSurfaceAvailable re-fed active media bitmap")
+                    val reported = feedPreparedMedia(currentMediaBitmap, 0)
+                    Log.i(TAG, "onSurfaceAvailable native media re-feed returned: $reported")
                 } catch (t: Throwable) {
                     Log.e(TAG, "onSurfaceAvailable re-feed error: ${t.message}")
                 }
@@ -580,7 +611,7 @@ class MainActivity : FlutterActivity() {
                 startCameraSafely()
             } else if (isMediaMode && isSurfaceReady && currentMediaBitmap != null && !isVideoPlaying) {
                 try {
-                    yolo11ncnn.feedBitmap(currentMediaBitmap, 0)
+                    feedPreparedMedia(currentMediaBitmap, 0)
                 } catch (t: Throwable) {
                     Log.e(TAG, "onResume feedBitmap error: ${t.message}")
                 }
