@@ -1,6 +1,6 @@
 # Third-Party Licenses
 
-This project incorporates, links against, or utilizes several open-source libraries, models, and assets. Their respective licenses and copyright notices are reproduced below.
+This project incorporates, links against, or utilizes several open-source libraries, models, and assets. The existing component notices are reproduced below. The [native and asset inventory](docs/native_asset_provenance.md) records unresolved source-to-binary and redistribution evidence; this list is not a complete license clearance.
 
 ---
 
@@ -56,28 +56,17 @@ You are free to share and adapt the material for any purpose, provided appropria
 
 ## 5. Sample Test Photographs (`mobile_app/assets/samples/`)
 
-All sample images bundled for offline benchmarking are permissively licensed:
-
-1. **`sample_street.jpg`**:
-   - Scene: Urban street with vehicles, pedestrians, and traffic lights.
-   - License: CC0 / Unsplash Permissive License (Free commercial & non-commercial use).
-   - Provenance documented with SHA256 in `docs/assets_sources.md`.
-2. **`sample_workspace.jpg`**:
-   - Scene: Indoor office with laptops, chairs, cups, and desk electronics.
-   - License: CC0 / Unsplash Permissive License.
-   - Provenance documented with SHA256 in `docs/assets_sources.md`.
-3. **`sample_retail.jpg`**:
-   - Scene: Store retail shelves with bottles, groceries, and persons.
-   - License: CC0 / Unsplash Permissive License.
-   - Provenance documented with SHA256 in `docs/assets_sources.md`.
+The historical sample inventory names COCO 2017 validation photographs, not the alternative Unsplash photos. Per-image attribution, license and original-byte match remain unverified. See [native and asset provenance](docs/native_asset_provenance.md) for exact Git identities and historical source declarations. Do not infer CC0 or permissive redistribution rights from the filenames or historical declarations.
 
 ---
 
-## 6. Rust Crates & Runtime Dependencies
+## 6. Historical Rust Crates & Runtime Dependencies
+
+The former Rust runner is not part of the inspected current source tree; the historical notices below do not establish the current prebuilt engine's dependency or license closure.
 
 - **`yolo_core` & `yolo_ffi` dependencies**:
   - Licensed under MIT or Apache-2.0.
-  - Zero proprietary or non-distributable binary dependencies.
+  - The earlier inventory claimed no proprietary or non-distributable binary dependencies; this has not been verified for the currently packaged native libraries.
 
 ---
 
@@ -88,7 +77,9 @@ All sample images bundled for offline benchmarking are permissively licensed:
 
 ---
 
-## 8. Go Fiber & Redis Dependencies
+## 8. Historical Go Fiber & Redis Dependencies
+
+The former Go/Redis backend is not present in the inspected current source tree. Its historical notices are retained below.
 
 - **Go Standard Library**: BSD 3-Clause License (The Go Authors).
 - **Fiber Web Framework**: MIT License (Copyright (c) 2019-2026 Fiber Authors).
@@ -103,6 +94,9 @@ All sample images bundled for offline benchmarking are permissively licensed:
   - Design & Artwork: Custom vector artwork created specifically for this project (detection corner brackets enclosing a camera lens aperture with target reticle).
   - License: Dedicated to the public domain under Creative Commons Zero v1.0 Universal (CC0 1.0) / MIT License.
   - Copyright: (c) 2026 Taha Deab.
+
+- **Bundled Cairo Fonts**:
+  - Three static Cairo font files are declared in the Flutter asset configuration. The upstream family has an OFL license, but the exact bundled bytes and applicable notice have not been matched. See [native and asset provenance](docs/native_asset_provenance.md).
 
 - **System Fonts**:
   - Uses default Android system sans-serif font stack (Roboto, Noto Sans Arabic) provided natively by Android OS.
