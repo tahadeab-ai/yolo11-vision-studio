@@ -1,0 +1,482 @@
+name: YOLO live model failure locale widget qualification
+
+on:
+  push:
+    branches: ['qual/yolo-live-failure-locale-c945327f-v1']
+    paths: ['.github/workflows/live-failure-locale-qualification.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    if: github.run_attempt == '1' && github.event_name == 'push' && github.event.before == '0000000000000000000000000000000000000000' && github.event.created == true && github.event.deleted == false && github.repository == 'tahadeab-ai/yolo11-vision-studio' && github.ref == 'refs/heads/qual/yolo-live-failure-locale-c945327f-v1' && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: yolo-live-failure-locale-c945327f-v1
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact direct candidate and first branch push
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B -I - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          def git(*args):
+              return subprocess.check_output(["git",*args],text=True).strip()
+          def need(ok):
+              if not ok: raise ValueError("Exact YOLO live-locale qualification source HOLD")
+          base="c945327f18f93ac6ded189527a7e464f0ffd5655"
+          branch="refs/heads/qual/yolo-live-failure-locale-c945327f-v1"
+          workflow=".github/workflows/live-failure-locale-qualification.yml"
+          head=git("rev-parse","HEAD")
+          event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          need(head==os.environ["GITHUB_SHA"] and git("rev-list","--parents","-n","1","HEAD")==f"{head} {base}")
+          need(event.get("before")=="0"*40 and event.get("after")==head and event.get("created") is True and event.get("deleted") is False and event.get("ref")==branch)
+          need(event.get("sender",{}).get("login")=="tahadeab-ai" and event.get("sender",{}).get("id")==298242713)
+          need(os.environ["GITHUB_REF"]==branch and os.environ["GITHUB_REPOSITORY"]=="tahadeab-ai/yolo11-vision-studio" and os.environ["GITHUB_EVENT_NAME"]=="push" and os.environ["GITHUB_RUN_ATTEMPT"]=="1")
+          need(os.environ["GITHUB_WORKFLOW_SHA"]==head and os.environ["GITHUB_WORKFLOW_REF"]=="tahadeab-ai/yolo11-vision-studio/"+workflow+"@"+branch)
+          allowed={"mobile_app/lib/features/cockpit/cockpit_screen.dart":"M","mobile_app/test/scratch_refusal_cockpit_test.dart":"M",".github/workflows/live-failure-locale-qualification.yml":"A"}
+          preimages={"mobile_app/lib/features/cockpit/cockpit_screen.dart":"2c64ad152470b1e504196c9b270120bb3ca085d4","mobile_app/test/scratch_refusal_cockpit_test.dart":"99f2792502716a074afff0b0945b4d8bc00069b0"}
+          pins={"mobile_app/lib/features/cockpit/cockpit_screen.dart":"fc2929fe87d2932e0b3022ff6b37840f19a02a6d","mobile_app/test/scratch_refusal_cockpit_test.dart":"9cb1d2015cabb1ba82228b02fc80bf867e3dffc6","mobile_app/lib/main.dart":"a0bc0e9f26f84fe569fb4dd342873bc7ed312d96","mobile_app/lib/features/settings/settings_screen.dart":"28a0070e16efd8e777b7e38608e3a578b5ed42ef","mobile_app/lib/core/services/model_store.dart":"56e73d6069c6eab426644108c1f9274b0cae74d8","mobile_app/lib/core/services/nihui_native_controller.dart":"7f35ec1f9546285f58ef31a226daeb66398449ed","mobile_app/lib/core/services/camera_permission_service.dart":"477603215ba5cb96fdc88fb8bf7eea55d126b6ce","mobile_app/lib/core/services/github_update_service.dart":"aa3529ebf40953f7e21584afb09d6fc0fc6ad73e","mobile_app/lib/core/theme/design_tokens.dart":"90356dc636ea38064f04f30bd914b7c71f9f9a3b","mobile_app/test/cockpit_test.dart":"c1aa489ec0b43094d45118b921fe0050a14dfb14","mobile_app/test/model_test.dart":"77da2492add4e7c2dfb763343d4001dc3c1ab266","mobile_app/test/update_test.dart":"274e852f64058f5338e13680917dd919e615d632","mobile_app/assets/registry.json":"9770d543a0c26b08b891c0589234ce6bf1902eab","mobile_app/assets/fonts/Cairo-Regular.ttf":"b19f14e493d8d12aa62e754f3dc8c8a31ba06ab2","mobile_app/assets/fonts/Cairo-SemiBold.ttf":"12acdc8480545d858b79aa19ec5d8607c14ba36b","mobile_app/assets/fonts/Cairo-Bold.ttf":"e9fef3c66514a3b12ee0742ee8ce607b8f2dff90","mobile_app/pubspec.yaml":"be3cd88d9642db1e3257afb502641d7a4f66a4ff","mobile_app/pubspec.lock":"90302cee627c8b4208702deb1026cd0a2f8eb06f","mobile_app/analysis_options.yaml":"0d2902135caece481a035652d88970c80e29cc7e","mobile_app/android/app/src/main/AndroidManifest.xml":"2e7c77bfbb0b1c9e0d8d4d9f08d6160348882fb8",".github/workflows/pr-static-checks.yml":"78416b30ae8f43c032df90fc5c1f7f7e37048a19",".github/workflows/android_release.yml":"53d2a8ea3462bf6371e2170ae08a9e6dcabc398c",".github/workflows/security.yml":"6e94a868175ecee84e18cc0909bd19d5085f2ee4"}
+          need(len(allowed)==3 and len(preimages)==len([k for k,v in allowed.items() if v=="M"]))
+          need(sorted(git("diff","--name-status","--no-renames",base,"HEAD").splitlines())==sorted(v+"\t"+k for k,v in allowed.items()))
+          for path,digest in preimages.items():
+              need(git("rev-parse",base+":"+path)==digest)
+          for path,status in allowed.items():
+              if status=="A": need(not git("ls-tree",base,path))
+          need(len(pins)==23)
+          for path,digest in pins.items():
+              p=Path(path)
+              need(p.is_file() and not p.is_symlink())
+              need(git("rev-parse","HEAD:"+path)==digest and git("hash-object","--no-filters",path)==digest)
+              if path not in allowed: need(git("rev-parse",base+":"+path)==digest)
+          need(Path(workflow).is_file() and not Path(workflow).is_symlink() and git("hash-object","--no-filters",workflow)==git("rev-parse","HEAD:"+workflow))
+          need(not git("status","--porcelain"))
+          need(sorted(git("ls-files","mobile_app/test/*_test.dart").splitlines())==sorted("mobile_app/"+x for x in ["test/model_test.dart","test/cockpit_test.dart","test/update_test.dart","test/scratch_refusal_cockpit_test.dart"]))
+          print("YOLO_LIVE_LOCALE_EXACT_SOURCE_PASS paths=3 pins=23")
+          PY
+      - uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4
+        with:
+          flutter-version: '3.38.3'
+          channel: stable
+          cache: false
+      - name: Prepare exact SDK and locked dependencies before isolation
+        working-directory: mobile_app
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/yolo-live-failure-locale-qualification"
+          test ! -e "$work"
+          test ! -L "$work"
+          mkdir -m 700 "$work"
+          mkdir -m 700 "$work/home" "$work/pub-cache" "$work/tmp"
+          export HOME="$work/home" PUB_CACHE="$work/pub-cache" FLUTTER_SUPPRESS_ANALYTICS=true DART_DISABLE_ANALYTICS=1 CI=true
+          flutter_path="$(command -v flutter)"
+          flutter_path="$(realpath "$flutter_path")"
+          sdk_bin="$(dirname "$flutter_path")"
+          test "$flutter_path" = "$sdk_bin/flutter"
+          test -x "$flutter_path"
+          test -x "$sdk_bin/dart"
+          printf '%s\n' "$sdk_bin" > "$work/sdk-bin"
+          flutter --version --machine > "$work/flutter-version.json"
+          python3 -B -I - "$work/flutter-version.json" <<'PY'
+          import json,sys
+          info=json.load(open(sys.argv[1]))
+          assert info["frameworkVersion"]=="3.38.3"
+          assert info["frameworkRevision"]=="19074d12f7eaf6a8180cd4036a430c1d76de904e"
+          assert info["engineRevision"]=="13e658725ddaa270601426d1485636157e38c34c"
+          print("YOLO_LIVE_LOCALE_FLUTTER_SDK_PASS")
+          PY
+          # Unit tests require universal host artifacts, not Android builds.
+          timeout --signal=TERM --kill-after=15s 180s flutter precache --universal
+          timeout --signal=TERM --kill-after=15s 180s flutter pub get --enforce-lockfile
+          git diff --exit-code -- pubspec.yaml pubspec.lock assets/registry.json
+          git diff --cached --exit-code
+      - name: Offline bounded formatter, analyzer and first live-locale widget case
+        working-directory: mobile_app
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/yolo-live-failure-locale-qualification"
+          sdk_bin="$(cat "$work/sdk-bin")"
+          test -x "$sdk_bin/flutter"
+          test -x "$sdk_bin/dart"
+          test -z "${YOLO_UI_FIXTURE_DIR+x}"
+          test -z "${YOLO_SCRATCH_REFUSAL_FIXTURE_DIR+x}"
+          test "$(id -u)" != 0
+          test ! -e "$work/reporter.py"
+          test ! -L "$work/reporter.py"
+          cat > "$work/reporter.py" <<'PY'
+          import hashlib,json,os,selectors,signal,subprocess,time,sys
+          from pathlib import Path
+          flavor=sys.argv[2]
+          if flavor!="enabled": raise SystemExit(1)
+          prefix="YOLO_LIVE_LOCALE_"+flavor.upper()+"_"
+          def need(ok,stage):
+              if not ok:
+                  print(prefix+"FILE_REPORT_HOLD_"+stage,flush=True)
+                  raise SystemExit(1)
+          report=Path(sys.argv[1])/(flavor+"-report.jsonl")
+          need(not report.exists() and not report.is_symlink(),"REPORT_EXISTS")
+          cap=4194304
+          buffers={"STDOUT":bytearray(),"STDERR":bytearray()}
+          cmd=["flutter","test","--name","^same retained scratch failure follows language and clears on task change$","--no-pub","--reporter=silent","--file-reporter=json:"+str(report),"--dart-define=ENABLE_GITHUB_UPDATER="+("true" if flavor=="enabled" else "false"),"test/scratch_refusal_cockpit_test.dart"]
+          process=subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.PIPE,start_new_session=True)
+          # Keep the direct child unreaped while any group signal is possible.
+          # waitid(WNOWAIT) observes exit without releasing its PID anchor.
+          deadline=time.monotonic()+420
+          selector=selectors.DefaultSelector()
+          selector.register(process.stdout,selectors.EVENT_READ,"STDOUT")
+          selector.register(process.stderr,selectors.EVENT_READ,"STDERR")
+          failure=None
+          cleanup="UNVERIFIED"
+          def exited():
+              status=os.waitid(os.P_PID,process.pid,os.WEXITED|os.WNOHANG|os.WNOWAIT)
+              if status is None: return False
+              if status.si_pid!=process.pid: raise RuntimeError("unexpected child receipt")
+              return True
+          try:
+              while True:
+                  if time.monotonic()>=deadline:
+                      failure="DEADLINE"; break
+                  if report.is_symlink() or (report.exists() and (not report.is_file() or report.stat().st_size>cap)):
+                      failure="REPORT_CAP"; break
+                  child_exited=exited()
+                  if not selector.get_map() and child_exited: break
+                  for key,_ in selector.select(timeout=0.1):
+                      chunk=os.read(key.fileobj.fileno(),65536)
+                      if not chunk:
+                          selector.unregister(key.fileobj); continue
+                      data=buffers[key.data]
+                      if len(data)+len(chunk)>cap:
+                          failure=key.data+"_CAP"; break
+                      data.extend(chunk)
+                  if failure: break
+          except (OSError,RuntimeError):
+              failure="CHILD_OBSERVATION"
+          finally:
+              selector.close()
+              # No poll()/wait() has occurred. Signal only the still-live,
+              # exactly retained process whose session/group are its own PID.
+              if failure:
+                  try:
+                      if not exited():
+                          if os.getpgid(process.pid)==process.pid and os.getsid(process.pid)==process.pid:
+                              if not exited():
+                                  os.killpg(process.pid,signal.SIGKILL)
+                      # A root that already exited is never used to authorize a signal.
+                  except (OSError,RuntimeError):
+                      pass
+              # No group signal is permitted after this first possible reap.
+              try:
+                  process.wait(timeout=10 if failure else max(0.001,deadline-time.monotonic()))
+                  try:
+                      os.killpg(process.pid,0) # non-signalling absence probe only
+                  except ProcessLookupError:
+                      cleanup="GROUP_ABSENT"
+                  except OSError:
+                      cleanup="GROUP_UNVERIFIED"
+                  else:
+                      cleanup="GROUP_PRESENT"
+              except (OSError,subprocess.TimeoutExpired):
+                  cleanup="ROOT_WAIT_UNVERIFIED"
+              process.stdout.close()
+              process.stderr.close()
+          print(prefix+"CHILD_CLEANUP_"+cleanup,flush=True)
+          for stream,data in buffers.items():
+              counts={"BLANK":0,"ANSI":0,"JSON_OBJECT":0,"OTHER":0}
+              for line in data.splitlines():
+                  if not line.strip():
+                      counts["BLANK"]+=1
+                  elif b"\x1b" in line:
+                      counts["ANSI"]+=1
+                  else:
+                      try: parsed=json.loads(line)
+                      except (ValueError,UnicodeError): parsed=None
+                      counts["JSON_OBJECT" if type(parsed) is dict else "OTHER"]+=1
+              print(f"{prefix}{stream}_DIAGNOSTIC BYTES={len(data)} ROWS={sum(counts.values())} "+ " ".join(f"{key}={value}" for key,value in counts.items()),flush=True)
+          print(f"{prefix}FILE_REPORT_EXIT={process.returncode}",flush=True)
+          need(failure is None,failure or "PROCESS")
+          need(cleanup=="GROUP_ABSENT","CLEANUP")
+          need(time.monotonic()<deadline,"FINAL_DEADLINE")
+          need(report.is_file() and not report.is_symlink() and 0<report.stat().st_size<=cap,"REPORT_BOUND")
+          raw=report.read_bytes()
+          need(0<len(raw)<=cap,"REPORT_BYTES_BOUND")
+          need(raw.endswith(b"\n") and b"\r" not in raw,"REPORT_LINE_ENDINGS")
+          lines=raw[:-1].split(b"\n")
+          need(0<len(lines)<=1024 and all(0<len(x)<=65536 for x in lines),"REPORT_ROWS")
+          def unique(pairs):
+              out={}
+              for k,v in pairs:
+                  if k in out: raise ValueError("duplicate key")
+                  out[k]=v
+              return out
+          def bad_constant(_):
+              raise ValueError("non-JSON constant")
+          try: records=[json.loads(line.decode("utf-8","strict"),object_pairs_hook=unique,parse_constant=bad_constant) for line in lines]
+          except (ValueError,UnicodeError):
+              need(False,"REPORT_JSON")
+          allowed={"start","allSuites","suite","group","testStart","testDone","done","print","error"}
+          need(all(type(r) is dict and r.get("type") in allowed and type(r.get("time")) is int and r["time"]>=0 for r in records),"EVENT_TYPE")
+          need(records[0]["type"]=="start" and sum(r["type"]=="start" for r in records)==1,"START")
+          need(records[0].get("protocolVersion")=="0.1.1","PROTOCOL")
+          need(records[-1]["type"]=="done" and sum(r["type"]=="done" for r in records)==1,"DONE")
+          expected={"test/scratch_refusal_cockpit_test.dart":["same retained scratch failure follows language and clears on task change"]}
+          need(len(expected)==1 and sum(len(names) for names in expected.values())==1 and all(len(set(names))==len(names) for names in expected.values()),"EXPECTED_INPUT")
+          exact_paths={Path(path).resolve():path for path in expected}
+          setup_suites={"test/scratch_refusal_cockpit_test.dart"}
+          suites=[r for r in records if r["type"]=="suite"]
+          all_suites=[r for r in records if r["type"]=="allSuites"]
+          need(len(suites)==1 and len(all_suites)==1 and all_suites[0].get("count")==1,"SUITE_COUNT")
+          suite_ids={}
+          for row in suites:
+              suite=row.get("suite",{})
+              need(type(suite) is dict and type(suite.get("path")) is str and type(suite.get("id")) is int,"SUITE_SHAPE")
+              path=Path(suite["path"]).resolve()
+              need(path in exact_paths and suite["id"] not in suite_ids and exact_paths[path] not in suite_ids.values(),"SUITE_PATH")
+              suite_ids[suite["id"]]=exact_paths[path]
+          starts={}
+          finished={}
+          known_failures=[]
+          errors=0
+          prints=0
+          for row in records:
+              if row["type"]=="testStart":
+                  test=row.get("test",{})
+                  need(type(test) is dict,"TEST_START_SHAPE")
+                  i=test.get("id")
+                  name=test.get("name")
+                  suite_id=test.get("suiteID")
+                  need(type(i) is int and i not in starts and type(name) is str and type(suite_id) is int and suite_id in suite_ids,"TEST_START")
+                  path=suite_ids[suite_id]
+                  hidden=False
+                  if name not in expected[path]:
+                      hidden=True
+                      if name.startswith("loading "):
+                          need(Path(name[len("loading "):]).resolve()==Path(path).resolve(),"LOADING_PATH")
+                          name="loading"
+                      else:
+                          need(path in setup_suites and name in {"(setUpAll)","(tearDownAll)"},"UNEXPECTED_TEST")
+                  entry=(path,name,hidden)
+                  need(entry not in starts.values(),"DUPLICATE_TEST")
+                  starts[i]=entry
+              elif row["type"]=="testDone":
+                  i=row.get("testID")
+                  need(type(i) is int and i in starts and i not in finished and type(row.get("hidden")) is bool,"TEST_DONE")
+                  path,name,hidden=starts[i]
+                  need(row["hidden"]==hidden,"HIDDEN_CLASS")
+                  result=row.get("result")
+                  skipped=row.get("skipped")
+                  need(result in {"success","failure","error"} and type(skipped) is bool,"RESULT_TYPE")
+                  if result!="success" or skipped:
+                      known_failures.append((path,name,result,skipped))
+                  finished[i]=row["hidden"]
+              elif row["type"]=="error":
+                  errors+=1
+              elif row["type"]=="print":
+                  need(type(row.get("testID")) is int and row["testID"] in starts and type(row.get("message")) is str,"PRINT_SCOPE")
+                  prints+=1
+          for path,name,result,skipped in known_failures[:20]:
+              print(prefix+"SYNTHETIC_TEST_HOLD "+json.dumps({"suite":path,"name":name,"result":result,"skipped":skipped},separators=(",",":")))
+          print(f"{prefix}REPORT_DIAGNOSTIC ERRORS={errors} PRINTS={prints} VISIBLE_DONE={sum(not h for h in finished.values())} HIDDEN_DONE={sum(finished.values())}")
+          need(process.returncode==0 and records[-1].get("success") is True and errors==0 and not known_failures,"PROCESS_OR_TEST_FAILURE")
+          visible={(starts[i][0],starts[i][1]) for i in finished if not finished[i]}
+          hidden={(starts[i][0],starts[i][1]) for i in finished if finished[i]}
+          wanted={(path,name) for path,names in expected.items() for name in names}
+          want_hidden={(path,"loading") for path in expected}|{(path,name) for path in setup_suites for name in ("(setUpAll)","(tearDownAll)")}
+          need(visible==wanted and len(visible)==1 and hidden==want_hidden and len(hidden)==3 and set(finished)==set(starts),"EXACT_TESTS")
+          need(time.monotonic()<deadline,"FINAL_DEADLINE")
+          validated={"flavor":flavor,"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
+          with (report.parent/(flavor+"-validated-report.json")).open("xb") as handle:
+              handle.write(json.dumps(validated,sort_keys=True,separators=(",",":")).encode("ascii"))
+          for path,name in sorted(visible):
+              print(prefix+"TEST_PASS "+json.dumps({"suite":path,"name":name},separators=(",",":")))
+          print(prefix+"ACTUAL_SYNTHETIC_TESTS_PASS visible=1 hidden=3")
+          PY
+          test ! -e "$work/offline-runner.sh"
+          test ! -L "$work/offline-runner.sh"
+          cat > "$work/offline-runner.sh" <<'BASH'
+          set -euo pipefail
+          test "$(id -u)" != 0
+          test "$$" = 1
+          python3 -B -I -c 'import socket; assert [name for _,name in socket.if_nameindex()]==["lo"]; print("YOLO_LIVE_LOCALE_OFFLINE_NAMESPACE_PASS")'
+          test -z "${YOLO_UI_FIXTURE_DIR+x}"
+          test -z "${YOLO_SCRATCH_REFUSAL_FIXTURE_DIR+x}"
+          timeout --signal=TERM --kill-after=10s 60s dart format lib/features/cockpit/cockpit_screen.dart test/scratch_refusal_cockpit_test.dart
+          timeout --signal=TERM --kill-after=10s 60s dart format --output=none --set-exit-if-changed lib/features/cockpit/cockpit_screen.dart test/scratch_refusal_cockpit_test.dart
+          timeout --signal=TERM --kill-after=10s 60s dart format --output=none --set-exit-if-changed lib/features/settings/settings_screen.dart test/cockpit_test.dart lib/core/services/github_update_service.dart test/update_test.dart
+          git diff --exit-code -- pubspec.yaml pubspec.lock assets/registry.json
+          git diff --cached --exit-code
+          timeout --signal=TERM --kill-after=15s 180s flutter analyze --no-pub
+          python3 -B -I - "$1/formatted-seal.json" <<'PY'
+          import hashlib,json,stat,subprocess,sys
+          from pathlib import Path
+          def git(*args):
+              return subprocess.check_output(["git",*args],text=True).strip()
+          paths=["lib/features/cockpit/cockpit_screen.dart","test/scratch_refusal_cockpit_test.dart"]
+          assert set(git("diff","--name-status","--no-renames").splitlines()) <= {"M\tmobile_app/"+p for p in paths}
+          assert not git("diff","--cached","--name-status") and not git("ls-files","--others","--exclude-standard")
+          seal={}
+          for name in paths:
+              p=Path(name); st=p.lstat()
+              assert stat.S_ISREG(st.st_mode) and 0<st.st_size<=65536
+              data=p.read_bytes()
+              assert len(data)==st.st_size
+              seal["mobile_app/"+name]={"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest(),"git":git("hash-object","--no-filters",name)}
+          with Path(sys.argv[1]).open("x",encoding="utf-8") as handle: json.dump(seal,handle,sort_keys=True)
+          print("YOLO_LIVE_LOCALE_FORMAT_ANALYZE_SCOPE_PASS")
+          PY
+          python3 -B -I "$1/reporter.py" "$1" enabled
+          BASH
+          sudo --non-interactive timeout --signal=TERM --kill-after=10s 900s unshare --net --pid --fork --kill-child=SIGKILL --mount-proc \
+            /bin/bash -c '
+              set -euo pipefail
+              ip link set lo up
+              links="$(ip -o link show)"
+              link_count="$(printf "%s\n" "$links" | wc -l)"
+              test "$link_count" = 1
+              printf "%s\n" "$links" | grep -Eq "^1: lo: "
+              routes4="$(ip -4 route show table main)"
+              routes6="$(ip -6 route show table main)"
+              test -z "$routes4"
+              test -z "$routes6"
+              exec setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs \
+                env -i PATH="$4:/usr/local/bin:/usr/bin:/bin" HOME="$3/home" PUB_CACHE="$3/pub-cache" TMPDIR="$3/tmp" LANG=C.UTF-8 \
+                FLUTTER_SUPPRESS_ANALYTICS=true DART_DISABLE_ANALYTICS=1 CI=true PYTHONDONTWRITEBYTECODE=1 \
+                /bin/bash "$3/offline-runner.sh" "$3"
+            ' -- "$(id -u)" "$(id -g)" "$work" "$sdk_bin"
+      - name: Independently reprove source scope and no APK after admission
+        if: always() && steps.source.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B -I - <<'PY'
+          import hashlib,json,os,stat,subprocess
+          from pathlib import Path
+          def git(*args):
+              return subprocess.check_output(["git",*args],text=True).strip()
+          assert git("rev-parse","HEAD")==os.environ["GITHUB_SHA"]
+          assert git("rev-list","--parents","-n","1","HEAD")==os.environ["GITHUB_SHA"]+" c945327f18f93ac6ded189527a7e464f0ffd5655"
+          paths=["mobile_app/lib/features/cockpit/cockpit_screen.dart","mobile_app/test/scratch_refusal_cockpit_test.dart"]
+          pins={"mobile_app/lib/features/cockpit/cockpit_screen.dart":"fc2929fe87d2932e0b3022ff6b37840f19a02a6d","mobile_app/test/scratch_refusal_cockpit_test.dart":"9cb1d2015cabb1ba82228b02fc80bf867e3dffc6","mobile_app/lib/main.dart":"a0bc0e9f26f84fe569fb4dd342873bc7ed312d96","mobile_app/lib/features/settings/settings_screen.dart":"28a0070e16efd8e777b7e38608e3a578b5ed42ef","mobile_app/lib/core/services/model_store.dart":"56e73d6069c6eab426644108c1f9274b0cae74d8","mobile_app/lib/core/services/nihui_native_controller.dart":"7f35ec1f9546285f58ef31a226daeb66398449ed","mobile_app/lib/core/services/camera_permission_service.dart":"477603215ba5cb96fdc88fb8bf7eea55d126b6ce","mobile_app/lib/core/services/github_update_service.dart":"aa3529ebf40953f7e21584afb09d6fc0fc6ad73e","mobile_app/lib/core/theme/design_tokens.dart":"90356dc636ea38064f04f30bd914b7c71f9f9a3b","mobile_app/test/cockpit_test.dart":"c1aa489ec0b43094d45118b921fe0050a14dfb14","mobile_app/test/model_test.dart":"77da2492add4e7c2dfb763343d4001dc3c1ab266","mobile_app/test/update_test.dart":"274e852f64058f5338e13680917dd919e615d632","mobile_app/assets/registry.json":"9770d543a0c26b08b891c0589234ce6bf1902eab","mobile_app/assets/fonts/Cairo-Regular.ttf":"b19f14e493d8d12aa62e754f3dc8c8a31ba06ab2","mobile_app/assets/fonts/Cairo-SemiBold.ttf":"12acdc8480545d858b79aa19ec5d8607c14ba36b","mobile_app/assets/fonts/Cairo-Bold.ttf":"e9fef3c66514a3b12ee0742ee8ce607b8f2dff90","mobile_app/pubspec.yaml":"be3cd88d9642db1e3257afb502641d7a4f66a4ff","mobile_app/pubspec.lock":"90302cee627c8b4208702deb1026cd0a2f8eb06f","mobile_app/analysis_options.yaml":"0d2902135caece481a035652d88970c80e29cc7e","mobile_app/android/app/src/main/AndroidManifest.xml":"2e7c77bfbb0b1c9e0d8d4d9f08d6160348882fb8",".github/workflows/pr-static-checks.yml":"78416b30ae8f43c032df90fc5c1f7f7e37048a19",".github/workflows/android_release.yml":"53d2a8ea3462bf6371e2170ae08a9e6dcabc398c",".github/workflows/security.yml":"6e94a868175ecee84e18cc0909bd19d5085f2ee4"}
+          assert len(pins)==23
+          assert set(git("diff","--name-status","--no-renames").splitlines()) <= {"M\t"+p for p in paths}
+          assert not git("diff","--cached","--name-status") and not git("ls-files","--others","--exclude-standard")
+          assert not any(Path("mobile_app/build").rglob("*.apk"))
+          root=Path(os.environ["RUNNER_TEMP"])/"yolo-live-failure-locale-qualification"
+          seal_path=root/"formatted-seal.json"
+          seal=None
+          if root.exists() or root.is_symlink():
+              st=root.lstat()
+              assert stat.S_ISDIR(st.st_mode) and root.resolve(strict=True)==root and st.st_uid==os.getuid() and stat.S_IMODE(st.st_mode)==0o700
+              captures=root/"captures"
+              assert not captures.exists() and not captures.is_symlink()
+              if seal_path.exists() or seal_path.is_symlink():
+                  st=seal_path.lstat()
+                  assert stat.S_ISREG(st.st_mode) and st.st_uid==os.getuid() and st.st_nlink==1 and 0<st.st_size<=8192
+                  with seal_path.open("rb") as handle: encoded=handle.read(8193)
+                  assert len(encoded)==st.st_size
+                  seal=json.loads(encoded.decode("utf-8","strict"))
+                  assert type(seal) is dict and set(seal)==set(paths)
+          for name,digest in pins.items():
+              p=Path(name); st=p.lstat()
+              assert stat.S_ISREG(st.st_mode) and git("rev-parse","HEAD:"+name)==digest
+              actual=git("hash-object","--no-filters",name)
+              if name in paths and seal is not None:
+                  assert 0<st.st_size<=65536
+                  with p.open("rb") as handle: data=handle.read(65537)
+                  assert len(data)==st.st_size
+                  assert seal[name]=={"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest(),"git":actual}
+              else:
+                  assert actual==digest
+          workflow=".github/workflows/live-failure-locale-qualification.yml"
+          p=Path(workflow)
+          assert stat.S_ISREG(p.lstat().st_mode) and git("hash-object","--no-filters",workflow)==git("rev-parse","HEAD:"+workflow)
+          print("YOLO_LIVE_LOCALE_FINAL_SOURCE_REPROOF_PASS pins=23 formatting="+("sealed" if seal is not None else "unchanged"))
+          PY
+      - name: Seal only the two formatted source files and verified test receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -B -I - <<'PY'
+          import hashlib,json,os,stat,subprocess
+          from pathlib import Path
+          def git(*args):
+              return subprocess.check_output(["git",*args],text=True).strip()
+          root=Path(os.environ["RUNNER_TEMP"])/"yolo-live-failure-locale-qualification"
+          paths=["mobile_app/lib/features/cockpit/cockpit_screen.dart","mobile_app/test/scratch_refusal_cockpit_test.dart"]
+          st=root.lstat()
+          assert stat.S_ISDIR(st.st_mode) and root.resolve(strict=True)==root and st.st_uid==os.getuid() and stat.S_IMODE(st.st_mode)==0o700
+          pins={"mobile_app/lib/features/cockpit/cockpit_screen.dart":"fc2929fe87d2932e0b3022ff6b37840f19a02a6d","mobile_app/test/scratch_refusal_cockpit_test.dart":"9cb1d2015cabb1ba82228b02fc80bf867e3dffc6","mobile_app/lib/main.dart":"a0bc0e9f26f84fe569fb4dd342873bc7ed312d96","mobile_app/lib/features/settings/settings_screen.dart":"28a0070e16efd8e777b7e38608e3a578b5ed42ef","mobile_app/lib/core/services/model_store.dart":"56e73d6069c6eab426644108c1f9274b0cae74d8","mobile_app/lib/core/services/nihui_native_controller.dart":"7f35ec1f9546285f58ef31a226daeb66398449ed","mobile_app/lib/core/services/camera_permission_service.dart":"477603215ba5cb96fdc88fb8bf7eea55d126b6ce","mobile_app/lib/core/services/github_update_service.dart":"aa3529ebf40953f7e21584afb09d6fc0fc6ad73e","mobile_app/lib/core/theme/design_tokens.dart":"90356dc636ea38064f04f30bd914b7c71f9f9a3b","mobile_app/test/cockpit_test.dart":"c1aa489ec0b43094d45118b921fe0050a14dfb14","mobile_app/test/model_test.dart":"77da2492add4e7c2dfb763343d4001dc3c1ab266","mobile_app/test/update_test.dart":"274e852f64058f5338e13680917dd919e615d632","mobile_app/assets/registry.json":"9770d543a0c26b08b891c0589234ce6bf1902eab","mobile_app/assets/fonts/Cairo-Regular.ttf":"b19f14e493d8d12aa62e754f3dc8c8a31ba06ab2","mobile_app/assets/fonts/Cairo-SemiBold.ttf":"12acdc8480545d858b79aa19ec5d8607c14ba36b","mobile_app/assets/fonts/Cairo-Bold.ttf":"e9fef3c66514a3b12ee0742ee8ce607b8f2dff90","mobile_app/pubspec.yaml":"be3cd88d9642db1e3257afb502641d7a4f66a4ff","mobile_app/pubspec.lock":"90302cee627c8b4208702deb1026cd0a2f8eb06f","mobile_app/analysis_options.yaml":"0d2902135caece481a035652d88970c80e29cc7e","mobile_app/android/app/src/main/AndroidManifest.xml":"2e7c77bfbb0b1c9e0d8d4d9f08d6160348882fb8",".github/workflows/pr-static-checks.yml":"78416b30ae8f43c032df90fc5c1f7f7e37048a19",".github/workflows/android_release.yml":"53d2a8ea3462bf6371e2170ae08a9e6dcabc398c",".github/workflows/security.yml":"6e94a868175ecee84e18cc0909bd19d5085f2ee4"}
+          assert len(pins)==23
+          assert git("rev-parse","HEAD")==os.environ["GITHUB_SHA"]
+          assert git("rev-list","--parents","-n","1","HEAD")==os.environ["GITHUB_SHA"]+" c945327f18f93ac6ded189527a7e464f0ffd5655"
+          for name,digest in pins.items():
+              p=Path(name); st=p.lstat()
+              assert stat.S_ISREG(st.st_mode) and git("rev-parse","HEAD:"+name)==digest
+              if name not in paths: assert git("hash-object","--no-filters",name)==digest
+          print("YOLO_LIVE_LOCALE_UNCHANGED_NONFORMAT_SOURCE_PASS pins=23")
+          seal_path=root/"formatted-seal.json"
+          st=seal_path.lstat()
+          assert stat.S_ISREG(st.st_mode) and st.st_uid==os.getuid() and st.st_nlink==1 and 0<st.st_size<=8192
+          seal=json.loads(seal_path.read_text(encoding="utf-8"))
+          assert set(seal)==set(paths)
+          assert set(git("diff","--name-status","--no-renames").splitlines()) <= {"M\t"+p for p in paths}
+          assert not git("diff","--cached","--name-status") and not git("ls-files","--others","--exclude-standard")
+          assert not any(Path("mobile_app/build").rglob("*.apk"))
+          target=root/"formatted-source"
+          target.mkdir(mode=0o700)
+          receipt={"head":git("rev-parse","HEAD"),"parent":"c945327f18f93ac6ded189527a7e464f0ffd5655","visible_tests":1,"hidden_tests":3,"flavors":["enabled"],"scope":"Two formatted source files and one synthetic live-locale widget receipt only; no screenshot/APK/model/native activation","files":[],"test_reports":[]}
+          for flavor in ("enabled",):
+              report=root/(flavor+"-report.jsonl")
+              st=report.lstat()
+              assert stat.S_ISREG(st.st_mode) and report.resolve(strict=True)==report and st.st_uid==os.getuid() and st.st_nlink==1 and 0<st.st_size<=4194304
+              with report.open('rb') as handle: data=handle.read(4194305)
+              assert len(data)==st.st_size
+              validated={"flavor":flavor,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}
+              proof=root/(flavor+"-validated-report.json")
+              pst=proof.lstat()
+              assert stat.S_ISREG(pst.st_mode) and proof.resolve(strict=True)==proof and pst.st_uid==os.getuid() and pst.st_nlink==1 and 0<pst.st_size<=256
+              with proof.open('rb') as handle: proof_bytes=handle.read(257)
+              assert len(proof_bytes)==pst.st_size
+              assert proof_bytes==json.dumps(validated,sort_keys=True,separators=(",",":")).encode("ascii")
+              receipt["test_reports"].append(validated)
+              print("YOLO_LIVE_LOCALE_"+flavor.upper()+"_PRIVATE_REPORT_PASS "+json.dumps(validated,sort_keys=True,separators=(",",":")))
+          for name in paths:
+              p=Path(name); st=p.lstat()
+              assert stat.S_ISREG(st.st_mode) and 0<st.st_size<=65536
+              data=p.read_bytes()
+              actual={"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest(),"git":git("hash-object","--no-filters",name)}
+              assert len(data)==st.st_size and actual==seal[name]
+              with (target/p.name).open("xb") as handle: handle.write(data)
+              receipt["files"].append({"path":name,"file":p.name,**actual})
+          for leaf in ("captures","disabled-report.jsonl","disabled-validated-report.json"):
+              p=root/leaf
+              assert not p.exists() and not p.is_symlink()
+          with (target/"manifest.json").open("x",encoding="utf-8") as handle: json.dump(receipt,handle,indent=2)
+          assert {p.name for p in target.iterdir()}=={"cockpit_screen.dart","scratch_refusal_cockpit_test.dart","manifest.json"}
+          print("YOLO_LIVE_LOCALE_FORMATTED_SOURCE_RECEIPT_PASS count=2")
+          print("YOLO_LIVE_LOCALE_CANONICAL_SOURCE_SCOPE_AND_NO_APK_PASS")
+          PY
+      - name: Retain only two reviewed formatted source files and receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: yolo-live-failure-locale-c945327f-v1
+          path: |
+            ${{ runner.temp }}/yolo-live-failure-locale-qualification/formatted-source/cockpit_screen.dart
+            ${{ runner.temp }}/yolo-live-failure-locale-qualification/formatted-source/scratch_refusal_cockpit_test.dart
+            ${{ runner.temp }}/yolo-live-failure-locale-qualification/formatted-source/manifest.json
+          if-no-files-found: error
+          retention-days: 1

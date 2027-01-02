@@ -6,6 +6,24 @@ import '../../core/services/camera_permission_service.dart';
 import '../../core/services/nihui_native_controller.dart';
 import '../../core/theme/design_tokens.dart';
 
+enum _ModelPreparationFailure {
+  interruptedScratch,
+  verification,
+  load;
+
+  String message(bool ar) => switch (this) {
+    _ModelPreparationFailure.interruptedScratch => ar
+        ? 'تعذر تجهيز مساحة التنزيلات المتوقفة بأمان. اختر نموذجًا مثبتًا أو تواصل مع الدعم لاستعادة المساحة دون مسح بيانات التطبيق.'
+        : 'Interrupted download storage cannot be admitted safely. Choose an installed model or contact support to recover space without clearing app data.',
+    _ModelPreparationFailure.verification => ar
+        ? 'تعذر التحقق من ملفات النموذج'
+        : 'Model files could not be verified.',
+    _ModelPreparationFailure.load => ar
+        ? 'تعذر تحميل النموذج. تحقق من الاتصال والمساحة المتاحة.'
+        : 'Could not load the model. Check your connection and free space.',
+  };
+}
+
 class CockpitScreen extends StatefulWidget {
   const CockpitScreen({super.key});
 
@@ -23,7 +41,7 @@ class _CockpitScreenState extends State<CockpitScreen>
   bool _ready = false;
   bool _checkedUpdates = false;
   double? _progress;
-  String? _failure;
+  _ModelPreparationFailure? _failure;
 
   // Mode: Live Camera vs Media Studio
   bool _isMediaStudio = false;
@@ -138,16 +156,10 @@ class _CockpitScreenState extends State<CockpitScreen>
         setState(() {
           _ready = false;
           _failure = e is ModelScratchAdmissionException
-              ? (_isArabic
-                    ? 'تعذر تجهيز مساحة التنزيلات المتوقفة بأمان. اختر نموذجًا مثبتًا أو تواصل مع الدعم لاستعادة المساحة دون مسح بيانات التطبيق.'
-                    : 'Interrupted download storage cannot be admitted safely. Choose an installed model or contact support to recover space without clearing app data.')
+              ? _ModelPreparationFailure.interruptedScratch
               : e is FormatException
-              ? (_isArabic
-                    ? 'تعذر التحقق من ملفات النموذج'
-                    : 'Model files could not be verified.')
-              : (_isArabic
-                    ? 'تعذر تحميل النموذج. تحقق من الاتصال والمساحة المتاحة.'
-                    : 'Could not load the model. Check your connection and free space.');
+              ? _ModelPreparationFailure.verification
+              : _ModelPreparationFailure.load;
         });
       }
     } finally {
@@ -236,7 +248,7 @@ class _CockpitScreenState extends State<CockpitScreen>
                     ),
                   ] else ...[
                     Text(
-                      _failure ??
+                      _failure?.message(ar) ??
                           (ar
                               ? 'نزّل ملفات المهمة المحددة من Hugging Face. يتم التحقق من سلامتها قبل تحميلها محليًا.'
                               : 'Download files for the selected task from Hugging Face. Their integrity is checked before loading locally.'),

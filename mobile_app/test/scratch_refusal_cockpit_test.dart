@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:object_detector/core/services/model_store.dart';
+import 'package:object_detector/features/cockpit/cockpit_screen.dart';
 import 'package:object_detector/main.dart';
 
 const _captureKey = ValueKey('retained-scratch-refusal-fixture');
@@ -325,4 +326,191 @@ void main() {
       );
     }
   }
+
+  testWidgets(
+    'same retained scratch failure follows language and clears on task change',
+    (tester) async {
+      final dir = Directory.systemTemp.createTempSync(
+        'yolo-retained-refusal-language-fixture-',
+      );
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final task = Directory('${dir.path}/0')..createSync();
+      final assets = Directory('${task.path}/assets')..createSync();
+      final stages = <Directory>[];
+      expect(ModelStore.maxRetainedScratchEntries, 4);
+      for (var i = 0; i < 4; i++) {
+        final stage = Directory('${task.path}/.download-retained-$i')
+          ..createSync();
+        File('${stage.path}/sentinel.txt').writeAsStringSync('retained-$i');
+        stages.add(stage);
+      }
+
+      final storageCalls = <String>[];
+      final nativeCalls = <String>[];
+      final permissionCalls = <String>[];
+      var httpClients = 0;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(ModelStore.channel, (call) async {
+        storageCalls.add(call.method);
+        if (call.method != 'directory') {
+          throw StateError('Unexpected storage dispatch');
+        }
+        return dir.path;
+      });
+      messenger.setMockMethodCallHandler(_native, (call) async {
+        nativeCalls.add(call.method);
+        throw StateError('Unexpected native dispatch');
+      });
+      messenger.setMockMethodCallHandler(_permission, (call) async {
+        permissionCalls.add(call.method);
+        throw StateError('Unexpected permission dispatch');
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(ModelStore.channel, null);
+        messenger.setMockMethodCallHandler(_native, null);
+        messenger.setMockMethodCallHandler(_permission, null);
+      });
+
+      tester.view.physicalSize = const Size(800, 600);
+      tester.view.devicePixelRatio = 1;
+      final dispatcher = tester.binding.platformDispatcher;
+      dispatcher.localeTestValue = const Locale('en', 'US');
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        dispatcher.clearLocaleTestValue();
+      });
+
+      final download = find.text('Download model');
+      final enRecovery = find.text(_englishRecovery);
+      final arRecovery = find.text(_arabicRecovery);
+      final config = find.byKey(_configurationKey);
+      final cockpit = find.byType(CockpitScreen);
+      await HttpOverrides.runZoned(
+        () async {
+          final deniedHttp = HttpOverrides.current;
+          expect(deniedHttp, isNotNull);
+          await tester.runAsync(() async {
+            expect(identical(HttpOverrides.current, deniedHttp), isTrue);
+            await tester.pumpWidget(const YoloNcnnCockpitApp());
+            await _waitFor(tester, download);
+          });
+          await tester.pumpAndSettle();
+          expect(storageCalls, ['directory']);
+          final owner = tester.state(cockpit);
+          await tester.ensureVisible(download);
+          await tester.pumpAndSettle();
+          expect(download.hitTestable(), findsOneWidget);
+          await tester.runAsync(() async {
+            expect(identical(HttpOverrides.current, deniedHttp), isTrue);
+            await tester.tap(download);
+            await _waitFor(tester, enRecovery);
+          });
+          await tester.pumpAndSettle();
+          expect(enRecovery, findsOneWidget);
+          expect(arRecovery, findsNothing);
+          expect(find.text('Model unavailable'), findsOneWidget);
+          expect(find.text('Retry'), findsOneWidget);
+          expect(storageCalls, ['directory', 'directory']);
+
+          // The same live error must re-render in the selected language,
+          // without retrying storage or resetting the Cockpit state.
+          await tester.tap(find.byTooltip('العربية'));
+          await tester.pumpAndSettle();
+          expect(identical(tester.state(cockpit), owner), isTrue);
+          expect(arRecovery, findsOneWidget);
+          expect(enRecovery, findsNothing);
+          expect(find.text('تعذر تجهيز النموذج'), findsOneWidget);
+          expect(find.text('إعادة المحاولة'), findsOneWidget);
+          expect(find.text('Retry'), findsNothing);
+          expect(
+            Directionality.of(tester.element(arRecovery)),
+            TextDirection.rtl,
+          );
+          expect(storageCalls, ['directory', 'directory']);
+
+          await tester.tap(find.byTooltip('English'));
+          await tester.pumpAndSettle();
+          expect(identical(tester.state(cockpit), owner), isTrue);
+          expect(enRecovery, findsOneWidget);
+          expect(arRecovery, findsNothing);
+          expect(find.text('Model unavailable'), findsOneWidget);
+          expect(find.text('Retry'), findsOneWidget);
+          expect(find.text('إعادة المحاولة'), findsNothing);
+          expect(
+            Directionality.of(tester.element(enRecovery)),
+            TextDirection.ltr,
+          );
+          expect(storageCalls, ['directory', 'directory']);
+          expect(nativeCalls, isEmpty);
+          expect(permissionCalls, isEmpty);
+          expect(httpClients, 0);
+
+          // Selecting another task explicitly clears the old failure, but
+          // only checks that task's empty cache; no automatic download.
+          expect(config.hitTestable(), findsOneWidget);
+          await tester.tap(config);
+          await tester.pumpAndSettle();
+          final obb = find.byKey(const ValueKey('vision-option-NihuiTask.obb'));
+          await tester.scrollUntilVisible(
+            obb,
+            60,
+            scrollable: find.descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            ),
+          );
+          expect(obb.hitTestable(), findsOneWidget);
+          await tester.runAsync(() async {
+            expect(identical(HttpOverrides.current, deniedHttp), isTrue);
+            await tester.tap(obb);
+            await _waitFor(tester, download);
+          });
+          await tester.pumpAndSettle();
+          expect(identical(tester.state(cockpit), owner), isTrue);
+          expect(find.text('OBB · n-320 · CPU'), findsOneWidget);
+          expect(find.text('Model files required'), findsOneWidget);
+          expect(download, findsOneWidget);
+          expect(enRecovery, findsNothing);
+          expect(arRecovery, findsNothing);
+          expect(find.text('Retry'), findsNothing);
+          expect(storageCalls, ['directory', 'directory', 'directory']);
+        },
+        createHttpClient: (_) {
+          httpClients++;
+          throw StateError('Unexpected HTTP client');
+        },
+      );
+
+      expect(nativeCalls, isEmpty);
+      expect(permissionCalls, isEmpty);
+      expect(httpClients, 0);
+      expect(find.byType(AndroidView), findsNothing);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(tester.takeException(), isNull);
+      expect(assets.listSync(followLinks: false), isEmpty);
+      expect(task.listSync(followLinks: false).map((e) => e.path).toSet(), {
+        assets.path,
+        ...stages.map((e) => e.path),
+      });
+      for (var i = 0; i < stages.length; i++) {
+        final sentinel = File('${stages[i].path}/sentinel.txt');
+        expect(
+          stages[i].listSync(followLinks: false).map((e) => e.path).toList(),
+          [sentinel.path],
+        );
+        expect(sentinel.readAsStringSync(), 'retained-$i');
+      }
+      final obbTask = Directory('${dir.path}/4');
+      final obbAssets = Directory('${obbTask.path}/assets');
+      expect(obbAssets.listSync(followLinks: false), isEmpty);
+      expect(obbTask.listSync(followLinks: false).map((e) => e.path).toList(), [
+        obbAssets.path,
+      ]);
+      expect(dir.listSync(followLinks: false).map((e) => e.path).toSet(), {
+        task.path,
+        obbTask.path,
+      });
+    },
+  );
 }
