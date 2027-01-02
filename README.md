@@ -48,6 +48,16 @@ The current development source adds bounded admission for missing-model download
 
 [Capture provenance and SHA-256 inventory](docs/COCKPIT_WIDGET_EVIDENCE.md).
 
+### Retained-download recovery — verified widget regression
+
+The [retained-scratch regression](https://github.com/tahadeab-ai/yolo11-vision-studio/actions/runs/53269675676) at `ce70f069` renders the actual cockpit after an explicit download request is refused because four synthetic interrupted staging entries are retained. In all four compact language/theme combinations, the warning remains scrollable, the model status stays **Not loaded**, and the Retry control is reachable. The test verifies that no retained entry is deleted, no model is created, and no native, permission or HTTP dispatch occurs.
+
+| English · light (LTR) | العربية · dark (RTL) |
+| :---: | :---: |
+| <img src="docs/images/widget-fixture/ce70f069/en-compact-light-retained-refusal.png" alt="English light synthetic retained-download refusal, scrolled to the end of the warning and Retry" width="180"> | <img src="docs/images/widget-fixture/ce70f069/ar-compact-dark-retained-refusal.png" alt="Arabic RTL dark synthetic retained-download refusal, scrolled to the end of the warning and Retry" width="180"> |
+
+These representative 320 × 568 captures at **200% text scale** intentionally show the **scrolled recovery end**: the beginning of the warning is above the viewport. They do not establish that Retry succeeds, an actual download was attempted over the network, or a physical Android device was tested. The separate [disabled-updater qualification](https://github.com/tahadeab-ai/yolo11-vision-studio/actions/runs/53272533774) passed the same four named widget cases and three hidden runner cases without capturing images. [Exact capture and source provenance](docs/COCKPIT_WIDGET_EVIDENCE.md#retained-download-refusal-regression-ce70f069).
+
 ---
 
 ## 1. Archived App Screenshots
