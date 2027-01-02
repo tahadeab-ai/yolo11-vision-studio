@@ -34,6 +34,8 @@ enum NihuiBackend {
 }
 
 class NihuiNativeController {
+  static bool _pickingMedia = false;
+
   static const MethodChannel _channel = MethodChannel(
     'com.taha.yoloncnn/nihui_control',
   );
@@ -117,6 +119,10 @@ class NihuiNativeController {
   }
 
   static Future<Map<String, dynamic>?> pickMedia(String type) async {
+    // Android owns one pending picker result. Keep this isolate's first
+    // caller in flight until its platform response actually settles.
+    if (_pickingMedia) return null;
+    _pickingMedia = true;
     try {
       final res = await _channel.invokeMapMethod<String, dynamic>('pickMedia', {
         'type': type,
@@ -124,6 +130,8 @@ class NihuiNativeController {
       return res;
     } catch (e) {
       return null;
+    } finally {
+      _pickingMedia = false;
     }
   }
 }
