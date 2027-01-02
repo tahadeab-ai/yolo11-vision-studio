@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data' as typed_data;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -34,7 +35,8 @@ Map<String, dynamic> _asset(String tag, String name, {String? url}) => {
 class _ReleaseResponse extends StreamView<List<int>>
     implements HttpClientResponse {
   _ReleaseResponse(List releases)
-    : super(Stream<List<int>>.value(utf8.encode(jsonEncode(releases))));
+    : this.raw(Stream<List<int>>.value(utf8.encode(jsonEncode(releases))));
+  _ReleaseResponse.raw(super.stream);
 
   @override
   int get statusCode => 200;
@@ -44,14 +46,16 @@ class _ReleaseResponse extends StreamView<List<int>>
 }
 
 class _ReleaseRequest implements HttpClientRequest {
-  _ReleaseRequest(this.releases);
-  final List releases;
+  _ReleaseRequest(List releases) : response = _ReleaseResponse(releases);
+  _ReleaseRequest.raw(Stream<List<int>> body)
+    : response = _ReleaseResponse.raw(body);
+  final HttpClientResponse response;
 
   @override
   bool followRedirects = true;
 
   @override
-  Future<HttpClientResponse> close() async => _ReleaseResponse(releases);
+  Future<HttpClientResponse> close() async => response;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -59,6 +63,8 @@ class _ReleaseRequest implements HttpClientRequest {
 
 class _ReleaseClient implements HttpClient {
   _ReleaseClient(List releases) : request = _ReleaseRequest(releases);
+  _ReleaseClient.raw(Stream<List<int>> body)
+    : request = _ReleaseRequest.raw(body);
   final _ReleaseRequest request;
   Uri? requested;
   bool forceClosed = false;
@@ -468,6 +474,190 @@ void main() {
         expect(calls.single.arguments, good);
       } else {
         expect(calls, isEmpty);
+      }
+    },
+  );
+  test(
+    'bounded catalog accepts 100 realistic releases and split UTF-8',
+    () async {
+      final entries = List.generate(
+        100,
+        (i) => release('v3.0.$i')
+          ..['body'] = '${List.filled(4000, 'م').join()} ["escaped \\" quote"]',
+      );
+      final encoded = utf8.encode(jsonEncode(entries));
+      expect(encoded.length, greaterThan(800000));
+      expect(
+        encoded.length,
+        lessThan(GitHubUpdateService.maxCatalogResponseBytes),
+      );
+      // Deliberately split the first Arabic UTF-8 code point between chunks.
+      final split = encoded.indexOf(0xd9) + 1;
+      expect(split, greaterThan(0));
+      final result = await GitHubUpdateService.decodeCatalogResponse(
+        Stream<List<int>>.fromIterable([
+          encoded.sublist(0, split),
+          encoded.sublist(split),
+        ]),
+      );
+      expect(result.length, 100);
+      expect(result, entries);
+      expect(GitHubUpdateService.select(result)?.tag, 'v3.0.99');
+      final tolerated = await GitHubUpdateService.decodeCatalogResponse(
+        Stream<List<int>>.value(
+          utf8.encode(jsonEncode([null, {}, release('v2.2.0')])),
+        ),
+      );
+      expect(GitHubUpdateService.select(tolerated)?.tag, 'v2.2.0');
+    },
+  );
+
+  test(
+    'decoded catalog byte boundary accepts exact limit and rejects one byte over',
+    () async {
+      const cap = GitHubUpdateService.maxCatalogResponseBytes;
+      final padding = typed_data.Uint8List(cap - 2)
+        ..fillRange(0, cap - 2, 0x20);
+      final exact = await GitHubUpdateService.decodeCatalogResponse(
+        Stream<List<int>>.fromIterable([
+          const [0x5b, 0x5d],
+          padding,
+        ]),
+      );
+      expect(exact, isEmpty);
+
+      var cancelled = false;
+      final stream = StreamController<List<int>>(
+        onCancel: () => cancelled = true,
+      );
+      final pending = GitHubUpdateService.decodeCatalogResponse(stream.stream);
+      try {
+        final rejected = expectLater(pending, throwsFormatException);
+        stream.add(const [0x5b, 0x5d]);
+        stream.add(padding);
+        stream.add(const [0x20]);
+        await rejected;
+        expect(cancelled, isTrue);
+      } finally {
+        await stream.close();
+      }
+      await expectLater(
+        GitHubUpdateService.decodeCatalogResponse(
+          Stream<List<int>>.value(typed_data.Uint8List(cap + 1)),
+        ),
+        throwsFormatException,
+      );
+    },
+  );
+
+  test(
+    'invalid catalog UTF-8 JSON roots and excessive entries fail closed',
+    () async {
+      final invalid = <List<int>>[
+        const [],
+        const [0x5b, 0x22, 0xc3, 0x22, 0x5d],
+        const [0x5b, 0x5d, 256],
+        const [-1],
+        utf8.encode('[1,]'),
+        utf8.encode('[] extra'),
+        utf8.encode('{}'),
+        utf8.encode('null'),
+        utf8.encode('true'),
+        utf8.encode('"catalog"'),
+        utf8.encode(jsonEncode(List.filled(101, null))),
+      ];
+      for (final body in invalid) {
+        await expectLater(
+          GitHubUpdateService.decodeCatalogResponse(
+            Stream<List<int>>.value(body),
+          ),
+          throwsFormatException,
+        );
+      }
+    },
+  );
+
+  test(
+    'bounded JSON nesting ignores delimiters and escaped quotes in strings',
+    () async {
+      String nested(int depth) =>
+          '${List.filled(depth, '[').join()}null${List.filled(depth, ']').join()}';
+      final exact = await GitHubUpdateService.decodeCatalogResponse(
+        Stream<List<int>>.value(utf8.encode(nested(64))),
+      );
+      expect(exact, hasLength(1));
+      await expectLater(
+        GitHubUpdateService.decodeCatalogResponse(
+          Stream<List<int>>.value(utf8.encode(nested(65))),
+        ),
+        throwsFormatException,
+      );
+      String objectNested(int depth) =>
+          '[${List.filled(depth - 1, '{"x":').join()}null${List.filled(depth - 1, '}').join()}]';
+      expect(
+        await GitHubUpdateService.decodeCatalogResponse(
+          Stream<List<int>>.value(utf8.encode(objectNested(64))),
+        ),
+        hasLength(1),
+      );
+      await expectLater(
+        GitHubUpdateService.decodeCatalogResponse(
+          Stream<List<int>>.value(utf8.encode(objectNested(65))),
+        ),
+        throwsFormatException,
+      );
+      final escaped = await GitHubUpdateService.decodeCatalogResponse(
+        Stream<List<int>>.value(utf8.encode(r'["\u0022","\u005c","[\u005d"]')),
+      );
+      expect(escaped, ['"', '\\', '[]']);
+      final text =
+          '${List.filled(100, '[').join()} " \\\\ \\" } ] { ${List.filled(100, '}').join()}';
+      final valid = [release('v2.2.0')..['body'] = text];
+      final parsed = await GitHubUpdateService.decodeCatalogResponse(
+        Stream<List<int>>.value(utf8.encode(jsonEncode(valid))),
+      );
+      expect(parsed, valid);
+      expect(GitHubUpdateService.select(parsed)?.tag, 'v2.2.0');
+    },
+  );
+
+  test(
+    'actual check rejects malformed or oversized catalog and force closes client',
+    () async {
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(_storage, (call) async {
+        calls.add(call);
+        return null;
+      });
+      final clients = <_ReleaseClient>[];
+      final bodies = <List<int>>[
+        utf8.encode('{}'),
+        typed_data.Uint8List(GitHubUpdateService.maxCatalogResponseBytes + 1),
+      ];
+      for (final body in bodies) {
+        await HttpOverrides.runZoned(
+          () async {
+            if (GitHubUpdateService.enabled) {
+              await expectLater(
+                GitHubUpdateService.check(manual: true),
+                throwsFormatException,
+              );
+            } else {
+              expect(await GitHubUpdateService.check(manual: true), isNull);
+            }
+          },
+          createHttpClient: (_) {
+            final client = _ReleaseClient.raw(Stream<List<int>>.value(body));
+            clients.add(client);
+            return client;
+          },
+        );
+      }
+      expect(calls, isEmpty);
+      expect(clients.length, GitHubUpdateService.enabled ? 2 : 0);
+      for (final client in clients) {
+        expect(client.forceClosed, isTrue);
+        expect(client.request.followRedirects, isFalse);
       }
     },
   );
