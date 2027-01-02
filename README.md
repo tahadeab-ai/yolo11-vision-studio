@@ -1,4 +1,4 @@
-# YOLO11 NCNN Multi-Task Edge AI Studio for Android
+# YOLO11 Vision Studio — On-Device Android Computer Vision
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](LICENSE)
 [![Platform: Android](https://img.shields.io/badge/Platform-Android%20arm64--v8a-brightgreen.svg)](https://developer.android.com)
@@ -9,31 +9,68 @@
 
 **YOLO11 NCNN Edge AI Studio** is an Android computer vision app with a Flutter interface and a native camera and inference pipeline based on [nihui/ncnn-android-yolo11](https://github.com/nihui/ncnn-android-yolo11) and [NCNN](https://github.com/Tencent/ncnn).
 
-📥 **[Download the v2.0.0 ARM64 APK](https://github.com/tahadeab-ai/yolo11-vision-studio/releases/download/v2.0.0/YOLO-NCNN-Detector-arm64-v8a.apk)**
+**Latest published release: v2.1.0** — [Download ARM64 APK](https://github.com/tahadeab-ai/yolo11-vision-studio/releases/download/v2.1.0/YOLO-NCNN-Detector-arm64-v8a.apk) · [SHA-256 checksum](https://github.com/tahadeab-ai/yolo11-vision-studio/releases/download/v2.1.0/YOLO-NCNN-Detector-arm64-v8a.apk.sha256) · [Release notes](https://github.com/tahadeab-ai/yolo11-vision-studio/releases/tag/v2.1.0)
+
+Published asset: `YOLO-NCNN-Detector-arm64-v8a.apk`, 13,980,265 bytes (13.33 MiB). GitHub release asset SHA-256: `a9102c007354ccdbd18070a2724b36216e4e57a18c1319c9c911e0ca4f23462d`.
+
+The release notes describe on-demand model downloads, updated UI and Settings, and update alerts. The published asset metadata is not a new independent APK inspection, native camera/model test, or confirmation of unreleased development work.
+
+---
+
+## Development cockpit — earlier verified widget captures
+
+The [actual Flutter widget qualification](https://github.com/tahadeab-ai/yolo11-vision-studio/actions/runs/53116844362) at revision `089dfd9b` rendered these screenshots with an empty model cache and synthetic platform-channel fixtures. It verified that the initial interface offers an explicit model download before opening the camera, task selection changes only the requested task without downloading, and the compact Arabic layout keeps the model action and Settings accessible.
+
+These are **earlier development widget captures**, not screenshots of the published v2.1.0 APK or a physical Android device. The normal viewport is 800 × 600; the compact viewport is 320 × 568 at **200% text scale**, with English LTR and Arabic RTL plus light and dark themes. No camera feed, native inference, model accuracy, GPU/CPU performance, actual download or device acceptance is demonstrated. Later source changes added a conditional retained-download storage refusal, which these images do not show. The [later synthetic qualification](https://github.com/tahadeab-ai/yolo11-vision-studio/actions/runs/53259782464) passed 28 named tests plus five hidden test-runner cases in each updater flavor; it did not capture new screenshots.
+
+The current development source adds bounded admission for missing-model downloads when interrupted staging entries accumulate. It refuses additional attempts rather than automatically deleting retained entries; verified cached pairs remain usable. This is not an atomic quota across processes or a disk-reclamation feature. The [merged-source Android build](https://github.com/tahadeab-ai/yolo11-vision-studio/actions/runs/53261199308) passed static analysis and an ARM64 APK build at `bf8595bb`; the signing-verification, artifact-upload and release-publication steps were skipped. The separate [Security check](https://github.com/tahadeab-ai/yolo11-vision-studio/actions/runs/53261199258) passed Gitleaks. Neither run establishes newly released APK, real native camera/inference, performance, or physical-device acceptance.
+
+| Model-required cockpit | Task configuration |
+| :---: | :---: |
+| <img src="docs/images/widget-fixture/089dfd9b/en-normal-model.png" alt="English normal-layout model-required cockpit, no model or camera" width="360"> | <img src="docs/images/widget-fixture/089dfd9b/en-normal-sheet.png" alt="English normal-layout task configuration sheet" width="360"> |
+| English · normal viewport | English · normal viewport |
+
+| English (LTR) | العربية (RTL) |
+| :---: | :---: |
+| Light · compact | فاتح · شاشة مدمجة |
+| <img src="docs/images/widget-fixture/089dfd9b/en-compact-light-model.png" alt="English compact light model-required cockpit at 200% text scale" width="180"> | <img src="docs/images/widget-fixture/089dfd9b/ar-compact-light-model.png" alt="Arabic RTL compact light model-required cockpit at 200% text scale" width="180"> |
+| Dark · compact | داكن · شاشة مدمجة |
+| <img src="docs/images/widget-fixture/089dfd9b/en-compact-dark-model.png" alt="English compact dark model-required cockpit at 200% text scale" width="180"> | <img src="docs/images/widget-fixture/089dfd9b/ar-compact-dark-model.png" alt="Arabic RTL compact dark model-required cockpit at 200% text scale" width="180"> |
+
+<details>
+<summary>Arabic 200% detail: model action, configuration, and Settings</summary>
+
+| Model action (after scroll) | Task configuration | Settings |
+| :---: | :---: | :---: |
+| <img src="docs/images/widget-fixture/089dfd9b/ar-compact-dark-action.png" alt="Arabic RTL compact dark model download action reached by scrolling" width="160"> | <img src="docs/images/widget-fixture/089dfd9b/ar-compact-dark-sheet.png" alt="Arabic RTL compact dark task configuration sheet" width="160"> | <img src="docs/images/widget-fixture/089dfd9b/ar-compact-dark-settings.png" alt="Arabic RTL compact dark Settings and About screen" width="160"> |
+
+</details>
+
+[Capture provenance and SHA-256 inventory](docs/COCKPIT_WIDGET_EVIDENCE.md).
 
 ---
 
 ## 1. Archived App Screenshots
 
-These archived captures illustrate Live Camera and Media Studio Lab. The overlay readings are single observations, not a reproducible benchmark or verification of the current APK.
+These historical captures illustrate the older Live Camera and Media Studio Lab layouts. Overlay readings are single observations, not a reproducible benchmark or verification of v2.1.0, unreleased layouts, or real-device performance.
 
 | 1. Live Camera (3:4 viewport) | 2. Media Studio Detection |
 | :---: | :---: |
 | ![Live Camera Viewport](docs/images/proof_live_v2_cockpit.png) | ![Media Studio Detection](docs/images/proof_media_studio_v2.png) |
-| *YOLO11n-320 COCO detection on physical camera feed, shown in a 3:4 viewport.* | *Media Studio Lab analyzing street photo with bounding boxes & class confidence scores.* |
+| *Archived live-camera detection example in a 3:4 viewport.* | *Archived street-photo overlay with boxes and reported class confidence.* |
 
 | 3. Instance Segmentation | 4. 17-Keypoint Pose Estimation |
 | :---: | :---: |
 | ![Instance Segmentation](docs/images/proof_media_studio_seg.png) | ![Pose Estimation](docs/images/proof_media_studio_pose.png) |
-| *Real-time pixel-level polygon masks overlaid on cars, bicycles, and pedestrians.* | *Anatomical human skeletal estimation with color-coded keypoints and bone linkage.* |
+| *Archived instance-segmentation overlay example.* | *Archived pose-estimation overlay with color-coded keypoints.* |
 
 ---
 
-## 2. V2 Studio Architecture: 3-Zone Non-Overlapping Layout
+## 2. Historical V2 Studio Layout
 
 In V1, stretching the 3:4 camera texture across a 19:9 display caused telemetry to collide with the Android status bar and hid bottom detections behind the navigation dock.
 
-**V2 Studio** addresses this with a **3-Zone non-overlapping architecture** inside `SafeArea`:
+The historical V2 design uses three zones inside `SafeArea`. The diagram describes that layout, not an acceptance test or a guarantee of no clipping on current devices:
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -103,17 +140,17 @@ flowchart LR
 
 ---
 
-## 4. Five Supported Vision Tasks
+## 4. Five Vision Tasks
 
-Runtime 1-tap switching across all 5 YOLO11 model families:
+The v2.1.0 source registry identifies five YOLO11n NCNN model pairs. The table describes the task outputs; it is not validation of model accuracy or support for bundled larger variants:
 
 | Vision Task | Model Family | Classes / Keypoints | Native Rendering Output |
 | :--- | :--- | :---: | :--- |
-| **0. Object Detection** | YOLO11n / s / m (`coco`) | 80 Classes | Clean bounding boxes, class labels, and confidence tags. |
-| **1. Instance Segmentation** | YOLO11n / s / m (`seg`) | 80 Classes | Bounding boxes + dense real-time semi-transparent polygonal mask overlays. |
-| **2. Pose Estimation** | YOLO11n / s / m (`pose`) | 17 Keypoints | Anatomical keypoints with color-coded skeletal bone linkages. |
-| **3. Image Classification** | YOLO11n / s / m (`cls`) | 1000 ImageNet Classes | Top-1 & Top-5 predictions with human-readable class names and probabilities. |
-| **4. Oriented Bounding Box** | YOLO11n / s / m (`obb`) | 15 DOTA Classes | Rotated 4-corner bounding quadrangles and directional heading vectors. |
+| **0. Object Detection** | YOLO11n (`coco`) | 80 Classes | Clean bounding boxes, class labels, and confidence tags. |
+| **1. Instance Segmentation** | YOLO11n (`seg`) | 80 Classes | Bounding boxes + dense real-time semi-transparent polygonal mask overlays. |
+| **2. Pose Estimation** | YOLO11n (`pose`) | 17 Keypoints | Anatomical keypoints with color-coded skeletal bone linkages. |
+| **3. Image Classification** | YOLO11n (`cls`) | 1000 ImageNet Classes | Top-1 & Top-5 predictions with human-readable class names and probabilities. |
+| **4. Oriented Bounding Box** | YOLO11n (`obb`) | 15 DOTA Classes | Rotated 4-corner bounding quadrangles and directional heading vectors. |
 
 ---
 
@@ -176,7 +213,7 @@ yolo11-vision-studio/
 
 ### Released APK
 
-Download the arm64-v8a APK and its SHA-256 checksum from the [Releases tab](https://github.com/tahadeab-ai/yolo11-vision-studio/releases).
+Download [v2.1.0 arm64-v8a APK](https://github.com/tahadeab-ai/yolo11-vision-studio/releases/download/v2.1.0/YOLO-NCNN-Detector-arm64-v8a.apk) and [SHA-256 checksum](https://github.com/tahadeab-ai/yolo11-vision-studio/releases/download/v2.1.0/YOLO-NCNN-Detector-arm64-v8a.apk.sha256). Compare the file's SHA-256 with the published digest above before installing. The tagged source declares Android 7.0 (API 24) or newer; this is a build requirement, not device acceptance. The APK does not include all model weights; first use requires their download. If Android rejects an upgrade due to a different signing identity, preserve the existing installation and records.
 
 ### Local Build from Source
 
