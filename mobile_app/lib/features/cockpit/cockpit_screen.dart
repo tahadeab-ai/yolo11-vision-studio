@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../../core/services/camera_permission_service.dart';
 import '../../core/services/nihui_native_controller.dart';
 import '../../core/theme/design_tokens.dart';
+import 'cockpit_media_fence.dart';
 
 enum _ModelPreparationFailure {
   interruptedScratch,
@@ -48,6 +49,14 @@ class _CockpitScreenState extends State<CockpitScreen>
 
   // Mode: Live Camera vs Media Studio
   bool _isMediaStudio = false;
+  final _mediaFence = CockpitMediaFence();
+
+  bool get _canDispatchMedia =>
+      mounted &&
+      _ready &&
+      !_isLoadingModel &&
+      _isMediaStudio &&
+      _mediaFence.canSelectMedia;
   int _selectedSampleIndex = 0;
   String _activeMediaName = 'sample_street.jpg';
 
@@ -87,6 +96,7 @@ class _CockpitScreenState extends State<CockpitScreen>
 
   @override
   void dispose() {
+    _mediaFence.retire();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -122,7 +132,8 @@ class _CockpitScreenState extends State<CockpitScreen>
   }
 
   Future<void> _prepare({bool download = false}) async {
-    if (_isLoadingModel) return;
+    if (_isLoadingModel || _mediaFence.modePending) return;
+    _mediaFence.invalidateSelections();
     setState(() {
       _isLoadingModel = true;
       _failure = null;
@@ -285,50 +296,75 @@ class _CockpitScreenState extends State<CockpitScreen>
   }
 
   Future<void> _onSwitchMode(bool toMediaStudio) async {
-    if (_isMediaStudio == toMediaStudio) return;
-    setState(() {
-      _isMediaStudio = toMediaStudio;
-    });
-
-    if (toMediaStudio) {
-      await NihuiNativeController.setMediaMode(true);
-      // Automatically load current sample photo into Media Studio
+    if (!mounted || !_ready || _isLoadingModel) return;
+    final claim = _mediaFence.beginMode(toMediaStudio);
+    if (claim == null) return;
+    // Keep the last acknowledged mode visible while the native command settles.
+    setState(() {});
+    final acknowledged = await NihuiNativeController.setMediaMode(
+      toMediaStudio,
+    );
+    final current = _mediaFence.settleMode(claim, acknowledged: acknowledged);
+    if (!mounted) return;
+    if (!current) {
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _isArabic
+                ? 'لم يتم تأكيد تبديل الوضع. اختر الوضع مرة أخرى.'
+                : 'Mode change was not confirmed. Choose a mode again.',
+          ),
+        ),
+      );
+      return;
+    }
+    setState(() => _isMediaStudio = toMediaStudio);
+    if (toMediaStudio &&
+        _canDispatchMedia &&
+        _mediaFence.isCurrentSelection(claim.selectionRevision)) {
       await _loadSamplePhoto(_selectedSampleIndex);
-    } else {
-      await NihuiNativeController.setMediaMode(false);
     }
   }
 
   Future<void> _loadSamplePhoto(int index) async {
+    if (!_canDispatchMedia || _mediaFence.beginSelection() == null) return;
     _selectedSampleIndex = index;
     final sample = _samples[index];
     setState(() {
       _activeMediaName = _isArabic ? sample['nameAr']! : sample['name']!;
     });
+    // No await between admission and dispatch. A dispatched native call cannot
+    // be undone by this local fence.
     await NihuiNativeController.feedPhoto(path: sample['path']!, isAsset: true);
   }
 
   Future<void> _pickGalleryMedia(String type) async {
-    final res = await NihuiNativeController.pickMedia(type);
-    if (mounted && res != null && res.containsKey('path')) {
-      final path = res['path'] as String;
-      final mediaType = res['type'] as String? ?? type;
-      setState(() {
-        _activeMediaName = path.split('/').last.split('\\').last;
-      });
-
-      if (mediaType == 'video') {
-        await NihuiNativeController.startVideo(path: path, isAsset: false);
-      } else {
-        await NihuiNativeController.feedPhoto(path: path, isAsset: false);
-      }
+    final request = CockpitMediaRequest.fromNativeCode(type);
+    if (request == null || !_canDispatchMedia) return;
+    final claim = _mediaFence.beginPicker();
+    if (claim == null) return;
+    final res = await NihuiNativeController.pickMedia(request.name);
+    final current = _mediaFence.settlePicker(claim);
+    if (!current || !_canDispatchMedia) return;
+    final selected = CockpitPickedMedia.parse(request, res);
+    if (selected == null) return;
+    final path = selected.path;
+    setState(() {
+      _activeMediaName = path.split('/').last.split('\\').last;
+    });
+    if (selected.kind == CockpitPickedMediaKind.video) {
+      await NihuiNativeController.startVideo(path: path, isAsset: false);
+    } else {
+      await NihuiNativeController.feedPhoto(path: path, isAsset: false);
     }
   }
 
   Future<void> _onFlipCamera() async {
-    if (!_isMediaStudio) {
+    if (!_ready || _isLoadingModel || _mediaFence.modePending) return;
+    if (!_isMediaStudio && _mediaFence.canSelectLive) {
       await NihuiNativeController.switchCamera();
-    } else {
+    } else if (_canDispatchMedia) {
       _showMediaPickerMenu();
     }
   }
@@ -428,7 +464,7 @@ class _CockpitScreenState extends State<CockpitScreen>
                               if (_isLoadingModel) _buildModelLoadingOverlay(),
 
                               // Active Media Mode Badge
-                              if (_isMediaStudio)
+                              if (_isMediaStudio && _mediaFence.canSelectMedia)
                                 Positioned(
                                   top: 8,
                                   left: 8,
@@ -518,7 +554,9 @@ class _CockpitScreenState extends State<CockpitScreen>
                 borderRadius: BorderRadius.circular(16),
               ),
             ),
-            onPressed: _isLoadingModel ? null : _chooseConfiguration,
+            onPressed: _isLoadingModel || _mediaFence.modePending
+                ? null
+                : _chooseConfiguration,
             child: Row(
               children: [
                 Icon(
@@ -558,7 +596,7 @@ class _CockpitScreenState extends State<CockpitScreen>
   }
 
   Future<void> _chooseConfiguration() async {
-    if (_isLoadingModel) return;
+    if (_isLoadingModel || _mediaFence.modePending) return;
     final ar = _isArabic;
     final choice = await showModalBottomSheet<Object>(
       context: context,
@@ -650,7 +688,7 @@ class _CockpitScreenState extends State<CockpitScreen>
         );
       },
     );
-    if (!mounted || _isLoadingModel) return;
+    if (!mounted || _isLoadingModel || _mediaFence.modePending) return;
     if (choice is NihuiTask) {
       _onTaskChanged(choice);
     } else if (choice is NihuiModel) {
@@ -685,7 +723,9 @@ class _CockpitScreenState extends State<CockpitScreen>
                 Expanded(
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: () => _onSwitchMode(false),
+                    onTap: _mediaFence.modePending || _isLoadingModel
+                        ? null
+                        : () => _onSwitchMode(false),
                     child: Container(
                       decoration: BoxDecoration(
                         color: !_isMediaStudio
@@ -726,7 +766,9 @@ class _CockpitScreenState extends State<CockpitScreen>
                 Expanded(
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: () => _onSwitchMode(true),
+                    onTap: _mediaFence.modePending || _isLoadingModel
+                        ? null
+                        : () => _onSwitchMode(true),
                     child: Container(
                       decoration: BoxDecoration(
                         color: _isMediaStudio
@@ -766,8 +808,11 @@ class _CockpitScreenState extends State<CockpitScreen>
             ),
           ),
 
+          if (_mediaFence.modePending)
+            Text(_isArabic ? 'جارٍ تبديل الوضع…' : 'Switching mode…'),
+
           // Sub-row 1b (Media Studio Sample & Source Strip)
-          if (_isMediaStudio) ...[
+          if (_isMediaStudio && _mediaFence.canSelectMedia) ...[
             const SizedBox(height: 5),
             Container(
               height: 32,
