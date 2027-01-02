@@ -229,7 +229,7 @@ Download [v2.1.0 arm64-v8a APK](https://github.com/tahadeab-ai/yolo11-vision-stu
 
 ### Local Build from Source
 
-The Android release workflow uses Java 17 and Flutter 3.38.3. Install Android SDK Platform 36 and NDK 28.2.13676358, as specified by the [app's Gradle configuration](mobile_app/android/app/build.gradle.kts). The current APK build packages existing ARM64 native libraries; it does not rebuild or prove corresponding source for both libraries. Before another public binary release, see the [native and asset provenance inventory](docs/native_asset_provenance.md) for unresolved binary, sample and font evidence. An APK build alone does not clear these requirements.
+The Android release workflow uses Java 17 and Flutter 3.38.3. Install Android SDK Platform 36 and NDK 28.2.13676358, as specified by the [app's Gradle configuration](mobile_app/android/app/build.gradle.kts). The current APK build packages existing ARM64 native libraries; it does not rebuild or prove corresponding source for both libraries. Before another public binary release, see the [native and asset provenance inventory](https://github.com/tahadeab-ai/yolo11-vision-studio/blob/dd804233e52ae1fc9aace66e9fe79ed2e9c51480/docs/native_asset_provenance.md) for unresolved binary, sample and font evidence. An APK build alone does not clear these requirements.
 
 Select Download on first use. Each task downloads a YOLO11n parameter and weight pair (about 5–6 MB) from Hugging Face using the pinned [registry entry](mobile_app/assets/registry.json). The app verifies size and SHA-256 before loading and rechecks private cached files offline. CPU and system Vulkan are supported. For F-Droid builds append `--dart-define=ENABLE_GITHUB_UPDATER=false` to the build command.
 
